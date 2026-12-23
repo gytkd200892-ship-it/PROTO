@@ -1,0 +1,47 @@
+name: Daily NBA Proto Auto-Update
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-model:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v4
+
+      - name: zip 압축 자동 해제
+        run: |
+          unzip -o nba_proto_automation.zip -d extracted
+          cp -f extracted/auto_pipeline.py extracted/nba_proto_model.py extracted/nba_data_collector.py .
+
+      - name: Python 환경 설정
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 패키지 설치
+        run: |
+          pip install --upgrade pip
+          pip install nba_api pandas numpy
+
+      - name: 자동 수집 · 복기 정산 · 모델 재학습 실행
+        run: python3 auto_pipeline.py --season 2026-27
+
+      - name: 갱신된 데이터 자동 커밋 및 푸시
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "변경된 데이터가 없습니다."
+          else
+            git commit -m "chore: daily NBA games, journal settlement & Elo tuning"
+            git push
+          fi
