@@ -29,10 +29,82 @@ jobs:
       - name: 패키지 설치
         run: |
           pip install --upgrade pip
-          pip install nba_api pandas numpy
+          pip install pandas numpy
 
-      - name: 자동 수집 · 복기 정산 · 모델 재학습 실행
-        run: python3 auto_pipeline.py --season 2026-27
+      - name: ESPN API 수집 · 복기 정산 · 모델 재학습 실행
+        run: |
+          python3 - << 'EOF'
+          import json, urllib.request
+          from datetime import datetime, timedelta, timezone
+          import pandas as pd
+          from auto_pipeline import ensure_data_dir, GAMES_CSV, JOURNAL_CSV, auto_settle_journal, tune_and_export_ratings
+
+          ABBR_MAP = {"GS": "GSW", "NY": "NYK", "NO": "NOP", "SA": "SAS", "WSH": "WAS", "UTAH": "UTA", "BRK": "BKN"}
+
+          def fetch_espn_day(date_str):
+              url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={date_str}"
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              rows = []
+              for ev in data.get("events", []):
+                  comp = ev.get("competitions", [{}])[0]
+                  if not comp.get("status", {}).get("type", {}).get("completed", False):
+                      continue
+                  teams = comp.get("competitors", [])
+                  home = next((t for t in teams if t.get("homeAway") == "home"), None)
+                  away = next((t for t in teams if t.get("homeAway") == "away"), None)
+                  if not home or not away:
+                      continue
+                  ht = ABBR_MAP.get(home["team"]["abbreviation"], home["team"]["abbreviation"])
+                  at = ABBR_MAP.get(away["team"]["abbreviation"], away["team"]["abbreviation"])
+                  rows.append({
+                      "date": f"{date_str[:4]}-{date_str[4:6]}-{date_str[6:8]}",
+                      "home_team": ht,
+                      "away_team": at,
+                      "home_pts": int(float(home["score"])),
+                      "away_pts": int(float(away["score"])),
+                  })
+              return rows
+
+          ensure_data_dir()
+          existing = pd.read_csv(GAMES_CSV) if GAMES_CSV.exists() else pd.DataFrame(columns=["date","home_team","away_team","home_pts","away_pts"])
+          today = datetime.now(timezone.utc).date()
+          start = datetime(2026, 10, 20).date() if existing.empty else (today - timedelta(days=4))
+          new_rows = []
+          d = start
+          while d <= today:
+              try:
+                  new_rows.extend(fetch_espn_day(d.strftime("%Y%m%d")))
+              except Exception as e:
+                  print("skip", d, e)
+              d += timedelta(days=1)
+
+          df = pd.concat([existing, pd.DataFrame(new_rows)], ignore_index=True)
+          df = df.drop_duplicates(subset=["date", "home_team", "away_team"], keep="last")
+          df["date"] = pd.to_datetime(df["date"])
+          df = df.sort_values(["date", "home_team"]).reset_index(drop=True)
+
+          last = {}
+          h_rest, a_rest = [], []
+          for _, r in df.iterrows():
+              gd = r["date"]
+              ht, at = r["home_team"], r["away_team"]
+              h_rest.append((gd - last[ht]).days if ht in last else None)
+              a_rest.append((gd - last[at]).days if at in last else None)
+              last[ht] = gd
+              last[at] = gd
+          df["home_rest_days"] = h_rest
+          df["away_rest_days"] = a_rest
+          df["date"] = df["date"].dt.strftime("%Y-%m-%d")
+          df.to_csv(GAMES_CSV, index=False, encoding="utf-8-sig")
+          print(f"ESPN 수집 완료: 총 {len(df)}경기 저장")
+
+          settled, _ = auto_settle_journal(df, JOURNAL_CSV)
+          print(f"자동 정산: {settled}건")
+          payload = tune_and_export_ratings(df)
+          print("재학습 완료:", payload["best_params"], payload["validation"])
+          EOF
 
       - name: 갱신된 데이터 자동 커밋 및 푸시
         run: |
