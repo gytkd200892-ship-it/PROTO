@@ -1,0 +1,195 @@
+{
+  "updated_at_utc": "2026-12-23T09:18:32Z",
+  "games_count": 438,
+  "best_params": {
+    "elo_k": 24.0,
+    "home_adv": 50.0,
+    "b2b_penalty": 35.0
+  },
+  "validation": {
+    "brier_score": 0.2238,
+    "ml_accuracy": 0.6397
+  },
+  "teams": [
+    {
+      "code": "BOS",
+      "elo": 1669.0,
+      "avg_scored_l10": 118.2,
+      "avg_allowed_l10": 105.0
+    },
+    {
+      "code": "SAS",
+      "elo": 1662.3,
+      "avg_scored_l10": 111.0,
+      "avg_allowed_l10": 103.8
+    },
+    {
+      "code": "LAL",
+      "elo": 1643.3,
+      "avg_scored_l10": 115.9,
+      "avg_allowed_l10": 111.2
+    },
+    {
+      "code": "HOU",
+      "elo": 1638.1,
+      "avg_scored_l10": 118.1,
+      "avg_allowed_l10": 108.6
+    },
+    {
+      "code": "MIN",
+      "elo": 1599.6,
+      "avg_scored_l10": 116.1,
+      "avg_allowed_l10": 114.2
+    },
+    {
+      "code": "MIA",
+      "elo": 1576.5,
+      "avg_scored_l10": 117.8,
+      "avg_allowed_l10": 111.4
+    },
+    {
+      "code": "MEM",
+      "elo": 1570.4,
+      "avg_scored_l10": 106.5,
+      "avg_allowed_l10": 106.1
+    },
+    {
+      "code": "DAL",
+      "elo": 1561.5,
+      "avg_scored_l10": 116.8,
+      "avg_allowed_l10": 112.0
+    },
+    {
+      "code": "DET",
+      "elo": 1556.2,
+      "avg_scored_l10": 110.4,
+      "avg_allowed_l10": 109.2
+    },
+    {
+      "code": "ATL",
+      "elo": 1543.0,
+      "avg_scored_l10": 111.3,
+      "avg_allowed_l10": 111.3
+    },
+    {
+      "code": "ORL",
+      "elo": 1526.1,
+      "avg_scored_l10": 112.2,
+      "avg_allowed_l10": 103.8
+    },
+    {
+      "code": "POR",
+      "elo": 1523.7,
+      "avg_scored_l10": 106.4,
+      "avg_allowed_l10": 112.3
+    },
+    {
+      "code": "PHX",
+      "elo": 1518.5,
+      "avg_scored_l10": 113.0,
+      "avg_allowed_l10": 111.6
+    },
+    {
+      "code": "IND",
+      "elo": 1510.8,
+      "avg_scored_l10": 119.2,
+      "avg_allowed_l10": 110.5
+    },
+    {
+      "code": "OKC",
+      "elo": 1510.0,
+      "avg_scored_l10": 114.2,
+      "avg_allowed_l10": 113.0
+    },
+    {
+      "code": "DEN",
+      "elo": 1508.9,
+      "avg_scored_l10": 114.3,
+      "avg_allowed_l10": 115.1
+    },
+    {
+      "code": "NYK",
+      "elo": 1506.6,
+      "avg_scored_l10": 108.4,
+      "avg_allowed_l10": 112.6
+    },
+    {
+      "code": "PHI",
+      "elo": 1487.2,
+      "avg_scored_l10": 102.5,
+      "avg_allowed_l10": 110.1
+    },
+    {
+      "code": "GSW",
+      "elo": 1483.0,
+      "avg_scored_l10": 117.4,
+      "avg_allowed_l10": 116.7
+    },
+    {
+      "code": "TOR",
+      "elo": 1468.1,
+      "avg_scored_l10": 109.7,
+      "avg_allowed_l10": 112.8
+    },
+    {
+      "code": "CHI",
+      "elo": 1458.5,
+      "avg_scored_l10": 113.0,
+      "avg_allowed_l10": 114.3
+    },
+    {
+      "code": "CLE",
+      "elo": 1457.8,
+      "avg_scored_l10": 110.1,
+      "avg_allowed_l10": 116.3
+    },
+    {
+      "code": "BKN",
+      "elo": 1452.3,
+      "avg_scored_l10": 110.4,
+      "avg_allowed_l10": 107.0
+    },
+    {
+      "code": "CHA",
+      "elo": 1433.0,
+      "avg_scored_l10": 107.9,
+      "avg_allowed_l10": 103.8
+    },
+    {
+      "code": "WAS",
+      "elo": 1404.1,
+      "avg_scored_l10": 107.1,
+      "avg_allowed_l10": 111.8
+    },
+    {
+      "code": "UTA",
+      "elo": 1381.6,
+      "avg_scored_l10": 116.9,
+      "avg_allowed_l10": 121.1
+    },
+    {
+      "code": "NOP",
+      "elo": 1370.8,
+      "avg_scored_l10": 110.7,
+      "avg_allowed_l10": 114.4
+    },
+    {
+      "code": "LAC",
+      "elo": 1344.5,
+      "avg_scored_l10": 105.6,
+      "avg_allowed_l10": 115.0
+    },
+    {
+      "code": "MIL",
+      "elo": 1322.7,
+      "avg_scored_l10": 110.9,
+      "avg_allowed_l10": 122.4
+    },
+    {
+      "code": "SAC",
+      "elo": 1312.1,
+      "avg_scored_l10": 106.0,
+      "avg_allowed_l10": 116.8
+    }
+  ]
+}
