@@ -1,0 +1,1962 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NBA 프로토 분석기 ULTRA (종합 변수 모델)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button { opacity: 1; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .tab-active {
+      background-color: #ea580c;
+      color: #ffffff;
+    }
+    .tab-inactive {
+      background-color: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+    .chip-active {
+      background-color: #ea580c;
+      color: #ffffff;
+      border-color: #ea580c;
+    }
+    .chip-inactive {
+      background-color: #ffffff;
+      color: #475569;
+      border-color: #cbd5e1;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-10">
+  <!-- 상단 헤더 -->
+  <header class="bg-slate-900 text-white px-4 pt-6 pb-4 sticky top-0 z-20 shadow-md">
+    <div class="max-w-lg mx-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+            <span class="inline-block w-2.5 h-2.5 rounded-full bg-orange-500"></span>
+            NBA 프로토 분석기 <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/50">ULTRA</span>
+          </h1>
+          <p class="text-xs text-slate-300 mt-0.5">통계(SRS·L10·스플릿) + 6대 스카우팅 변수 종합 분석</p>
+        </div>
+        <button id="btn-reset-odds" type="button" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 transition">
+          기본값
+        </button>
+      </div>
+
+      <!-- 탭 전환 (5개) -->
+      <div class="grid grid-cols-5 gap-1 mt-3.5">
+        <button id="tab-matchup" type="button" class="tab-active py-2 rounded-xl text-[10.5px] font-semibold transition">
+          경기 분석
+        </button>
+        <button id="tab-combo" type="button" class="tab-inactive py-2 rounded-xl text-[10.5px] font-semibold transition relative">
+          조합 추천<span id="combo-tab-badge" class="hidden ml-0.5 inline-flex items-center justify-center px-1 py-0.2 rounded-full bg-orange-500 text-white text-[9px] font-bold tabular-nums">0</span>
+        </button>
+        <button id="tab-rankings" type="button" class="tab-inactive py-2 rounded-xl text-[10.5px] font-semibold transition">
+          파워랭킹
+        </button>
+        <button id="tab-backtest" type="button" class="tab-inactive py-2 rounded-xl text-[10.5px] font-semibold transition">
+          Elo 검증
+        </button>
+        <button id="tab-journal" type="button" class="tab-inactive py-2 rounded-xl text-[10.5px] font-semibold transition">
+          복기 로그
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-lg mx-auto px-4 pt-4 space-y-4">
+    <!-- ========== 탭 1: 경기 분석 ========== -->
+    <section id="view-matchup" class="space-y-4">
+      <!-- GitHub 최신 전력(team_ratings.json) 동기화 바 -->
+      <div class="card px-3.5 py-2.5 flex items-center justify-between gap-2 bg-slate-900/5 border-slate-300/70">
+        <div class="min-w-0">
+          <div class="text-[11px] font-bold text-slate-800 truncate" id="sync-status-text">기본 내장 데이터 (2026.12.23 기준)</div>
+          <div class="text-[10px] text-slate-500 truncate" id="sync-status-sub">GitHub data/team_ratings.json 연동 가능</div>
+        </div>
+        <label class="shrink-0 text-[11px] font-bold px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white cursor-pointer transition">
+          최신 JSON 반영
+          <input id="input-ratings-json" type="file" accept=".json,application/json" class="hidden">
+        </label>
+      </div>
+
+      <!-- 매치업 선택 카드 -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800">매치업 선택</h2>
+          <span class="text-[11px] text-slate-500">통계 + 주관 변수 결합</span>
+        </div>
+
+        <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+          <div>
+            <label for="select-home" class="block text-xs font-semibold text-orange-600 mb-1">홈팀 (안방)</label>
+            <select id="select-home" class="w-full h-11 px-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-orange-500"></select>
+          </div>
+          <button id="btn-swap" type="button" title="홈/원정 바꾸기" class="h-11 w-10 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-base flex items-center justify-center transition">
+            ⇄
+          </button>
+          <div>
+            <label for="select-away" class="block text-xs font-semibold text-slate-600 mb-1">원정팀</label>
+            <select id="select-away" class="w-full h-11 px-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-500"></select>
+          </div>
+        </div>
+
+        <!-- 팀 요약 & 백투백(B2B) 토글 -->
+        <div class="grid grid-cols-2 gap-2.5 mt-3">
+          <div class="rounded-xl bg-orange-50 border border-orange-100 p-2.5">
+            <div id="home-summary" class="text-xs text-slate-700 leading-relaxed tabular-nums"></div>
+            <label class="mt-2 flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer select-none">
+              <input id="home-b2b" type="checkbox" class="w-4 h-4 accent-orange-600 rounded">
+              백투백(연속경기)
+            </label>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <div id="away-summary" class="text-xs text-slate-700 leading-relaxed tabular-nums"></div>
+            <label class="mt-2 flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer select-none">
+              <input id="away-b2b" type="checkbox" class="w-4 h-4 accent-slate-700 rounded">
+              백투백(연속경기)
+            </label>
+          </div>
+        </div>
+
+        <!-- 고급 보정 옵션 (PC Elo 모델 근접화) -->
+        <div class="mt-3 pt-3 border-t border-slate-100 space-y-2.5">
+          <div class="flex flex-wrap gap-3 text-xs">
+            <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
+              <input id="toggle-l10" type="checkbox" checked class="w-4 h-4 accent-orange-600 rounded">
+              최근 10경기(L10) 폼 반영
+            </label>
+            <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
+              <input id="toggle-split" type="checkbox" checked class="w-4 h-4 accent-orange-600 rounded">
+              홈/원정 성적 차이 반영
+            </label>
+          </div>
+
+          <!-- 종합 변수(스카우팅) 보정 패널 -->
+          <details id="scouting-panel" class="rounded-xl border border-orange-200 bg-orange-50/40 p-3 group" open>
+            <summary class="flex items-center justify-between cursor-pointer list-none">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-slate-900">종합 변수(스카우팅) 평가</span>
+                <span id="overlay-total-badge" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-white border border-orange-200 text-orange-600 tabular-nums">0.0점</span>
+              </div>
+              <span class="text-[11px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+
+            <p class="text-[11px] text-slate-500 mt-1.5 leading-snug">
+              왼쪽(−)은 <strong>원정팀 우세</strong>, 오른쪽(+)은 <strong>홈팀 우세</strong>. 실내 경기인 NBA 특성상 야외 날씨 대신 고지대·원정 피로·이동을 반영합니다.
+            </p>
+
+            <div class="mt-2.5 flex items-center justify-between gap-2 text-[11px] bg-white rounded-lg px-2.5 py-1.5 border border-slate-200">
+              <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
+                <input id="toggle-overlay-cap" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">
+                과적합 방지 상한 (최대 ±6.0점)
+              </label>
+              <button id="btn-reset-factors" type="button" class="text-[11px] font-semibold text-orange-600 hover:text-orange-700">변수 초기화</button>
+            </div>
+
+            <div class="mt-3 space-y-2.5">
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">부상·로테이션 <span class="font-normal text-slate-400">(최대 ±6점)</span></span>
+                  <span id="lbl-f-injury" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-injury" type="range" min="-6" max="6" step="0.5" value="0" class="w-full accent-orange-600">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">팀 케미스트리·조직력 <span class="font-normal text-slate-400">(최대 ±2점)</span></span>
+                  <span id="lbl-f-chemistry" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-chemistry" type="range" min="-2" max="2" step="0.25" value="0" class="w-full accent-orange-600">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">감독 전술·상성 매치업 <span class="font-normal text-slate-400">(최대 ±2.5점)</span></span>
+                  <span id="lbl-f-tactics" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-tactics" type="range" min="-2.5" max="2.5" step="0.25" value="0" class="w-full accent-orange-600">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">선수 멘탈·집중력 <span class="font-normal text-slate-400">(최대 ±2점)</span></span>
+                  <span id="lbl-f-mental" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-mental" type="range" min="-2" max="2" step="0.25" value="0" class="w-full accent-orange-600">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">동기부여·순위 의지 <span class="font-normal text-slate-400">(최대 ±2.5점)</span></span>
+                  <span id="lbl-f-motivation" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-motivation" type="range" min="-2.5" max="2.5" step="0.25" value="0" class="w-full accent-orange-600">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">환경·원정 피로·고지대 <span class="font-normal text-slate-400">(최대 ±2점)</span></span>
+                  <span id="lbl-f-env" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-env" type="range" min="-2" max="2" step="0.25" value="0" class="w-full accent-orange-600">
+                <div id="env-hint" class="text-[10px] text-amber-700 mt-0.5 hidden"></div>
+              </div>
+
+              <div class="pt-2 border-t border-orange-200/70">
+                <div class="flex justify-between text-[11px] mb-0.5">
+                  <span class="font-semibold text-slate-800">총득점(O/U) 템포·수비 보정 <span class="font-normal text-slate-400">(최대 ±8점)</span></span>
+                  <span id="lbl-f-pace" class="font-bold text-slate-700 tabular-nums">0.0점</span>
+                </div>
+                <input id="f-pace" type="range" min="-8" max="8" step="0.5" value="0" class="w-full accent-slate-700">
+                <div class="flex justify-between text-[10px] text-slate-400 mt-0.5">
+                  <span>저득점·수비전 (-8)</span>
+                  <span>기본</span>
+                  <span>고득점·난타전 (+8)</span>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- 모델 예측 결과 카드 -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-bold text-slate-800">모델 예측 결과</h2>
+          <span id="model-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 font-medium">동적 보정 ON</span>
+        </div>
+
+        <!-- 승률 게이지 -->
+        <div class="flex justify-between items-baseline mb-1.5">
+          <div>
+            <span id="pred-home-label" class="text-xs text-slate-500">홈</span>
+            <div id="pred-home-prob" class="text-2xl font-extrabold text-orange-600 tabular-nums">0%</div>
+          </div>
+          <div class="text-center">
+            <div class="text-[11px] text-slate-400">예상 점수차</div>
+            <div id="pred-margin" class="text-base font-bold text-slate-900 tabular-nums">+0.0점</div>
+          </div>
+          <div class="text-right">
+            <span id="pred-away-label" class="text-xs text-slate-500">원정</span>
+            <div id="pred-away-prob" class="text-2xl font-extrabold text-slate-800 tabular-nums">0%</div>
+          </div>
+        </div>
+        <div class="w-full h-3.5 rounded-full bg-slate-200 overflow-hidden flex">
+          <div id="prob-bar-home" class="h-full bg-orange-500 transition-all duration-300" style="width: 50%"></div>
+          <div id="prob-bar-away" class="h-full bg-slate-700 transition-all duration-300" style="width: 50%"></div>
+        </div>
+
+        <!-- 점수차 분해 요약 -->
+        <div id="baseline-compare" class="mt-3 px-2.5 py-2 rounded-lg bg-orange-50/70 border border-orange-100 text-[11px] text-slate-700 flex items-center justify-between gap-2 tabular-nums"></div>
+        <div id="margin-breakdown" class="mt-2 px-2.5 py-2 rounded-lg bg-slate-50 border border-slate-100 text-[11px] text-slate-600 flex flex-wrap gap-x-2.5 gap-y-1 tabular-nums"></div>
+
+        <!-- 예상 점수 & 총득점 -->
+        <div class="grid grid-cols-3 gap-2 mt-3 text-center">
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div id="est-home-name" class="text-[11px] text-slate-500 truncate">홈 예상</div>
+            <div id="est-home-pts" class="text-lg font-bold text-slate-900 tabular-nums">0.0</div>
+          </div>
+          <div class="bg-orange-50 rounded-xl p-2.5 border border-orange-100">
+            <div class="text-[11px] text-orange-700 font-medium">예상 총득점</div>
+            <div id="est-total-pts" class="text-lg font-extrabold text-orange-600 tabular-nums">0.0</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div id="est-away-name" class="text-[11px] text-slate-500 truncate">원정 예상</div>
+            <div id="est-away-pts" class="text-lg font-bold text-slate-900 tabular-nums">0.0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 프로토 배당 입력 카드 -->
+      <div class="card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-slate-800">프로토 배당 입력</h2>
+          <span class="text-[11px] text-slate-500">베트맨 기준 배당만 바꾸면 자동 계산</span>
+        </div>
+
+        <div>
+          <label for="input-bankroll" class="block text-xs font-medium text-slate-600 mb-1">내 총 운용 자금 (원)</label>
+          <input id="input-bankroll" type="number" inputmode="numeric" step="10000" min="1000" value="100000"
+            class="w-full h-10 px-3 rounded-xl border border-slate-300 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500">
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-800">승 / 패</span>
+            <span id="payout-ml" class="text-[11px] text-slate-500 tabular-nums">환급률 0.0%</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="ml-home-odds" class="block text-[11px] text-slate-500 mb-0.5">홈 승 배당</label>
+              <input id="ml-home-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="1.55"
+                class="w-full h-10 px-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+            <div>
+              <label for="ml-away-odds" class="block text-[11px] text-slate-500 mb-0.5">원정 승 배당</label>
+              <input id="ml-away-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="2.00"
+                class="w-full h-10 px-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-800">핸디캡 <span class="font-normal text-slate-500">(홈 기준)</span></span>
+            <span id="payout-spread" class="text-[11px] text-slate-500 tabular-nums">환급률 0.0%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="spread-line" class="block text-[11px] text-slate-500 mb-0.5">홈 핸디 기준</label>
+              <input id="spread-line" type="number" inputmode="decimal" step="0.5" value="-4.5"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+            <div>
+              <label for="spread-home-odds" class="block text-[11px] text-slate-500 mb-0.5">홈 핸디 배당</label>
+              <input id="spread-home-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="1.72"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+            <div>
+              <label for="spread-away-odds" class="block text-[11px] text-slate-500 mb-0.5">원정 핸디 배당</label>
+              <input id="spread-away-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="1.72"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-800">언더 / 오버</span>
+            <span id="payout-total" class="text-[11px] text-slate-500 tabular-nums">환급률 0.0%</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label for="total-line" class="block text-[11px] text-slate-500 mb-0.5">기준점</label>
+              <input id="total-line" type="number" inputmode="decimal" step="0.5" value="224.5"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+            <div>
+              <label for="over-odds" class="block text-[11px] text-slate-500 mb-0.5">오버 배당</label>
+              <input id="over-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="1.72"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+            <div>
+              <label for="under-odds" class="block text-[11px] text-slate-500 mb-0.5">언더 배당</label>
+              <input id="under-odds" type="number" inputmode="decimal" step="0.01" min="1.01" value="1.72"
+                class="w-full h-10 px-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold tabular-nums">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 마켓별 가치 판정 결과 -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-800">기대수익률(EV) 신호등</h2>
+          <span class="text-[11px] text-slate-500">초록: EV +3% 이상 추천</span>
+        </div>
+        <div id="market-cards" class="space-y-2.5"></div>
+
+        <!-- 복기 로그 저장 바 -->
+        <div class="mt-3.5 pt-3 border-t border-slate-100 space-y-2">
+          <div class="grid grid-cols-[1fr_auto] gap-2">
+            <select id="save-market-select" class="h-10 px-2.5 rounded-xl border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500">
+              <option value="0">홈 승</option>
+              <option value="1">원정 승</option>
+              <option value="2">홈 핸디캡</option>
+              <option value="3">원정 핸디캡</option>
+              <option value="4">오버</option>
+              <option value="5">언더</option>
+            </select>
+            <button id="btn-save-log" type="button" class="h-10 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold whitespace-nowrap transition">
+              + 복기 로그 저장
+            </button>
+          </div>
+          <button id="btn-add-combo" type="button" class="w-full h-9 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+            + 조합 후보함에 담기 <span class="text-[10px] font-normal opacity-90">(자동 조합 추천용)</span>
+          </button>
+          <input id="save-note-input" type="text" placeholder="사전 메모 (예: 에이스 출전 여부, 직전 경기 3점 슛감 등)"
+            class="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-orange-500">
+        </div>
+      </div>
+
+      <!-- 용어 쉽게 보기 -->
+      <details class="card p-4 group">
+        <summary class="text-sm font-bold text-slate-800 cursor-pointer list-none flex items-center justify-between">
+          <span>용어 쉽게 보기</span>
+          <span class="text-xs text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+        </summary>
+        <div class="mt-3 space-y-2 text-xs text-slate-600 leading-relaxed">
+          <p><strong class="text-slate-900">SRS (단순 전력 지수):</strong> 평균 득실차에 상대 팀 수준까지 반영한 지표입니다. +5.0이면 리그 평균 팀보다 약 5점 앞선다는 뜻입니다.</p>
+          <p><strong class="text-slate-900">L10 폼 보정:</strong> 최근 10경기 승률이 시즌 평균 승률보다 높거나 낮을 때 최대 ±2.5점 범위로 현재 상승세/하락세를 반영합니다.</p>
+          <p><strong class="text-slate-900">홈/원정 스플릿 보정:</strong> 안방 강팀·원정 약팀처럼 실제 홈/원정 승률 편차가 큰 팀에 최대 ±1.8점 보정을 더합니다.</p>
+          <p><strong class="text-slate-900">과적합 방지 상한 (±6.0점):</strong> 스타리자드식 분석 원칙처럼 주관적 판단(멘탈·전술 등)이 통계 기본값을 과도하게 덮어쓰지 않도록 총 보정폭을 제한하는 안전장치입니다.</p>
+          <p><strong class="text-slate-900">기대수익률 (EV):</strong> 같은 조건으로 반복했을 때의 평균 수익률입니다. 플러스(+)일수록 배당이 팀 실력보다 유리하게 책정된 구간입니다.</p>
+          <p class="pt-1 text-[11px] text-slate-400">※ 내장 성적·SRS는 Basketball-Reference, L10·홈/원정 전적은 FOX Sports 2026-27 시즌(2026년 12월 기준) 기록을 반영했습니다.</p>
+        </div>
+      </details>
+    </section>
+
+    <!-- ========== 탭 2: 팀 파워랭킹 ========== -->
+    <section id="view-rankings" class="hidden space-y-3">
+      <div class="card p-4">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-slate-800">2026-27 팀 파워랭킹</h2>
+          <span class="text-[11px] text-slate-500">팀을 누르면 바로 홈팀에 적용</span>
+        </div>
+
+        <div class="flex items-center gap-1.5 mb-2.5">
+          <button type="button" data-conf="ALL" class="conf-btn chip-active px-3 py-1.5 rounded-lg border text-xs font-semibold transition">전체</button>
+          <button type="button" data-conf="W" class="conf-btn chip-inactive px-3 py-1.5 rounded-lg border text-xs font-semibold transition">서부</button>
+          <button type="button" data-conf="E" class="conf-btn chip-inactive px-3 py-1.5 rounded-lg border text-xs font-semibold transition">동부</button>
+        </div>
+
+        <div class="flex items-center gap-1.5 mb-3">
+          <span class="text-[11px] text-slate-500 mr-1">정렬:</span>
+          <button type="button" data-sort="srs" class="sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-900 text-white font-semibold">SRS</button>
+          <button type="button" data-sort="l10" class="sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">최근 10경기</button>
+          <button type="button" data-sort="pct" class="sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">승률</button>
+          <button type="button" data-sort="ppg" class="sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">득점</button>
+        </div>
+
+        <div id="rankings-list" class="divide-y divide-slate-100"></div>
+      </div>
+    </section>
+
+    <!-- ========== 탭 3: 브라우저 내 Elo 백테스트 ========== -->
+    <section id="view-backtest" class="hidden space-y-4">
+      <div class="card p-4 space-y-3">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800">동적 Elo 백테스트 (PC 모델 동일 엔진)</h2>
+          <p class="text-xs text-slate-500 mt-1 leading-relaxed">
+            Python·Colab 없이 이 앱 안에서 PC 모델(`nba_proto_model.py`)과 똑같은 <strong>시간순 동적 Elo + 득실마진 가중치 + B2B 보정 + 1/4 켈리</strong> 검증을 돌릴 수 있습니다.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-run-demo-bt" type="button" class="py-2.5 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition">
+            데모 360경기 즉시 검증
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold text-center cursor-pointer transition">
+            CSV 파일 업로드
+            <input id="input-csv-file" type="file" accept=".csv,text/csv" class="hidden">
+          </label>
+        </div>
+
+        <div class="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-2.5 leading-relaxed">
+          필수 CSV 컬럼: <code>date, home_team, away_team, home_pts, away_pts</code><br>
+          선택 컬럼(있으면 수익률 검증 포함): <code>ml_home_odds, ml_away_odds, spread_line, spread_home_odds, spread_away_odds, total_line, over_odds, under_odds</code>
+        </div>
+      </div>
+
+      <div id="bt-results" class="hidden card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 id="bt-title" class="text-sm font-bold text-slate-800">백테스트 결과</h3>
+          <span id="bt-source" class="text-[11px] text-slate-500"></span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 text-center tabular-nums">
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[11px] text-slate-500">승/패 적중률</div>
+            <div id="bt-acc" class="text-lg font-extrabold text-slate-900">-</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[11px] text-slate-500">ROI (기대수익률)</div>
+            <div id="bt-roi" class="text-lg font-extrabold text-slate-900">-</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[11px] text-slate-500">Brier / Log Loss</div>
+            <div id="bt-scores" class="text-sm font-bold text-slate-800">-</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[11px] text-slate-500">조건 베팅 / MDD</div>
+            <div id="bt-mdd" class="text-sm font-bold text-slate-800">-</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-xs font-bold text-slate-700 mb-1.5">상위 5팀 최종 Elo</div>
+          <div id="bt-top-elos" class="space-y-1 text-xs text-slate-600 tabular-nums"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== 탭 4: 복기 로그 (기록·오답노트·개선 추적) ========== -->
+    <section id="view-journal" class="hidden space-y-4">
+      <!-- 누적 성적표 KPI -->
+      <div class="card p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-sm font-bold text-slate-800">누적 분석 성적표</h2>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-export-journal" type="button" class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition">CSV 백업</button>
+            <label class="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white cursor-pointer transition">
+              불러오기
+              <input id="input-import-journal" type="file" accept=".csv,text/csv" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center tabular-nums">
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[10px] text-slate-500">기록 / 확정</div>
+            <div id="j-count" class="text-base font-extrabold text-slate-900">0 / 0</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[10px] text-slate-500">적중률</div>
+            <div id="j-winrate" class="text-base font-extrabold text-slate-900">-</div>
+          </div>
+          <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+            <div class="text-[10px] text-slate-500">누적 ROI</div>
+            <div id="j-roi" class="text-base font-extrabold text-slate-900">-</div>
+          </div>
+        </div>
+
+        <!-- 통계 기본 vs 내 종합 보정 객관 비교 -->
+        <div class="rounded-xl bg-orange-50/60 border border-orange-100 p-2.5 text-[11px] text-slate-700 space-y-1 tabular-nums">
+          <div class="flex justify-between">
+            <span>누적 손익</span>
+            <strong id="j-pnl" class="text-slate-900">0원</strong>
+          </div>
+          <div class="flex justify-between">
+            <span>오차(Brier, 낮을수록 우수)</span>
+            <span id="j-brier">통계 - · 종합 -</span>
+          </div>
+          <div id="j-verdict" class="text-[10px] text-orange-700 font-semibold pt-0.5">
+            아직 확정된 복기 기록이 없습니다. 경기 분석 후 [+ 복기 로그 저장]을 눌러 보세요.
+          </div>
+        </div>
+      </div>
+
+      <!-- 성공 / 실패 요인 분석 집계 -->
+      <div class="card p-4 space-y-2.5">
+        <h3 class="text-sm font-bold text-slate-800">성공 · 실패 요인 분석</h3>
+        <p class="text-[11px] text-slate-500">기록을 확정할 때 요인 태그를 선택하면 어떤 변수에서 가장 자주 맞히고 틀리는지 자동 집계됩니다.</p>
+        <div id="j-factor-stats" class="space-y-2 text-xs text-slate-500">
+          확정된 기록이 쌓이면 요인별 통계가 여기에 표시됩니다.
+        </div>
+      </div>
+
+      <!-- 필터 & 기록 목록 -->
+      <div class="card p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800">복기 기록 목록</h3>
+          <div class="flex gap-1">
+            <button type="button" data-jfilter="ALL" class="jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-900 text-white font-semibold">전체</button>
+            <button type="button" data-jfilter="PENDING" class="jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">대기</button>
+            <button type="button" data-jfilter="WIN" class="jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">적중</button>
+            <button type="button" data-jfilter="LOSE" class="jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold">실패</button>
+          </div>
+        </div>
+        <div id="j-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+    <!-- ========== 탭 5: 조합 추천 (자동 폴더 조합기) ========== -->
+    <section id="view-combo" class="hidden space-y-4">
+      <div class="card p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-bold text-slate-800">자동 조합 추천기</h2>
+            <p class="text-[11px] text-slate-500 mt-0.5">담아 둔 후보 경기로 기대값(EV)·위험 균형 최적 조합을 자동 계산해요.</p>
+          </div>
+          <button id="btn-import-pending-combo" type="button" class="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 whitespace-nowrap transition">
+            복기 대기 불러오기
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <div class="text-[10px] font-semibold text-slate-500 mb-1.5">추천 정렬 기준</div>
+            <select id="combo-sort" class="w-full h-8 px-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-orange-500">
+              <option value="ev">EV 최우선 (기대수익)</option>
+              <option value="balance" selected>밸런스 (EV × 적중확률)</option>
+              <option value="prob">안정 우선 (적중확률)</option>
+            </select>
+          </div>
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+            <div class="text-[10px] font-semibold text-slate-500 mb-1.5">조합 폴더 수</div>
+            <div class="flex items-center gap-2 h-8 text-xs font-semibold text-slate-700">
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="combo-len-2" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">2폴더
+              </label>
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="combo-len-3" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">3폴더
+              </label>
+              <label class="flex items-center gap-1 cursor-pointer">
+                <input id="combo-len-4" type="checkbox" class="w-3.5 h-3.5 accent-orange-600 rounded">4폴더
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
+            <input id="combo-ev-only" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">
+            EV+ (플러스 기대값) 경기만 조합
+          </label>
+          <select id="combo-min-prob" class="h-7 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700">
+            <option value="0">확률 제한 없음</option>
+            <option value="0.20">합산 20%+</option>
+            <option value="0.30" selected>합산 30%+</option>
+            <option value="0.40">합산 40%+</option>
+          </select>
+        </div>
+
+        <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
+          한 경기에서 1개 픽만 조합에 포함돼요. 마이너스 EV 경기를 섞으면 프로토 환급률 수수료가 곱해져 손실 폭이 커지니 <b>EV+ 필터 ON</b>을 권장해요.
+        </p>
+      </div>
+
+      <!-- 후보 경기함 -->
+      <div class="card p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800">조합 후보함 <span id="combo-pool-count" class="text-orange-600 tabular-nums">0</span>건</h3>
+          <button id="btn-clear-combo" type="button" class="text-[11px] font-semibold text-rose-600 hover:underline">전체 비우기</button>
+        </div>
+        <div id="combo-pool-list" class="space-y-2"></div>
+      </div>
+
+      <!-- 자동 추천 결과 -->
+      <div class="card p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold text-slate-800">자동 추천 조합 TOP</h3>
+          <span id="combo-rec-count" class="text-[11px] text-slate-500"></span>
+        </div>
+        <div id="combo-rec-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-30"></div>
+
+  <script>
+    // Basketball-Reference 2026-27 (성적/득실/SRS) + FOX Sports 2026-27 (L10/홈/원정) — 2026년 12월 기준
+    const TEAMS = [
+      // Western Conference
+      { code: "SAS", nameKo: "샌안토니오 스퍼스", conf: "W", w: 25, l: 6, ppg: 116.3, oppg: 106.2, srs: 8.70, l10w: 8, hw: 12, hl: 4, aw: 13, al: 2 },
+      { code: "LAL", nameKo: "LA 레이커스", conf: "W", w: 23, l: 6, ppg: 117.4, oppg: 111.7, srs: 4.74, l10w: 8, hw: 10, hl: 3, aw: 13, al: 3 },
+      { code: "HOU", nameKo: "휴스턴 로케츠", conf: "W", w: 21, l: 8, ppg: 118.0, oppg: 109.4, srs: 8.71, l10w: 7, hw: 14, hl: 2, aw: 7, al: 6 },
+      { code: "MIN", nameKo: "미네소타 팀버울브스", conf: "W", w: 20, l: 10, ppg: 115.9, oppg: 108.9, srs: 6.37, l10w: 6, hw: 10, hl: 7, aw: 10, al: 3 },
+      { code: "MEM", nameKo: "멤피스 그리즐리스", conf: "W", w: 20, l: 11, ppg: 114.7, oppg: 108.9, srs: 4.70, l10w: 5, hw: 8, hl: 8, aw: 12, al: 3 },
+      { code: "DAL", nameKo: "댈러스 매버릭스", conf: "W", w: 17, l: 11, ppg: 114.2, oppg: 111.9, srs: 2.90, l10w: 6, hw: 10, hl: 5, aw: 7, al: 6 },
+      { code: "POR", nameKo: "포틀랜드 트레일블레이저스", conf: "W", w: 17, l: 12, ppg: 113.2, oppg: 110.5, srs: 3.05, l10w: 4, hw: 7, hl: 6, aw: 10, al: 6 },
+      { code: "DEN", nameKo: "덴버 너게츠", conf: "W", w: 15, l: 12, ppg: 115.5, oppg: 115.0, srs: 0.56, l10w: 4, hw: 5, hl: 6, aw: 9, al: 6 },
+      { code: "OKC", nameKo: "오클라호마시티 썬더", conf: "W", w: 15, l: 14, ppg: 113.4, oppg: 111.3, srs: 1.72, l10w: 5, hw: 8, hl: 5, aw: 7, al: 9 },
+      { code: "GSW", nameKo: "골든스테이트 워리어스", conf: "W", w: 15, l: 14, ppg: 113.4, oppg: 113.7, srs: 0.22, l10w: 5, hw: 10, hl: 3, aw: 5, al: 11 },
+      { code: "PHX", nameKo: "피닉스 선즈", conf: "W", w: 15, l: 14, ppg: 113.1, oppg: 113.7, srs: -0.15, l10w: 6, hw: 7, hl: 8, aw: 8, al: 6 },
+      { code: "NOP", nameKo: "뉴올리언스 펠리컨스", conf: "W", w: 8, l: 23, ppg: 112.8, oppg: 119.0, srs: -6.51, l10w: 2, hw: 4, hl: 14, aw: 4, al: 9 },
+      { code: "UTA", nameKo: "유타 재즈", conf: "W", w: 7, l: 23, ppg: 110.8, oppg: 117.4, srs: -4.45, l10w: 4, hw: 3, hl: 12, aw: 4, al: 11 },
+      { code: "LAC", nameKo: "LA 클리퍼스", conf: "W", w: 5, l: 23, ppg: 108.1, oppg: 116.1, srs: -6.45, l10w: 1, hw: 4, hl: 9, aw: 1, al: 14 },
+      { code: "SAC", nameKo: "새크라멘토 킹스", conf: "W", w: 4, l: 24, ppg: 106.6, oppg: 118.8, srs: -10.38, l10w: 2, hw: 2, hl: 13, aw: 2, al: 11 },
+      // Eastern Conference
+      { code: "BOS", nameKo: "보스턴 셀틱스", conf: "E", w: 21, l: 8, ppg: 113.8, oppg: 104.5, srs: 8.03, l10w: 9, hw: 11, hl: 2, aw: 10, al: 6 },
+      { code: "MIA", nameKo: "마이애미 히트", conf: "E", w: 20, l: 9, ppg: 118.8, oppg: 115.9, srs: 1.93, l10w: 8, hw: 13, hl: 3, aw: 7, al: 6 },
+      { code: "PHI", nameKo: "필라델피아 76ers", conf: "E", w: 19, l: 10, ppg: 110.7, oppg: 112.0, srs: -1.19, l10w: 4, hw: 11, hl: 5, aw: 8, al: 5 },
+      { code: "ATL", nameKo: "애틀랜타 호크스", conf: "E", w: 17, l: 11, ppg: 113.7, oppg: 111.8, srs: 2.09, l10w: 5, hw: 7, hl: 6, aw: 10, al: 5 },
+      { code: "DET", nameKo: "디트로이트 피스톤즈", conf: "E", w: 17, l: 12, ppg: 111.6, oppg: 107.6, srs: 3.69, l10w: 5, hw: 7, hl: 7, aw: 10, al: 5 },
+      { code: "ORL", nameKo: "올랜도 매직", conf: "E", w: 15, l: 13, ppg: 109.4, oppg: 108.5, srs: -0.27, l10w: 7, hw: 3, hl: 8, aw: 12, al: 5 },
+      { code: "NYK", nameKo: "뉴욕 닉스", conf: "E", w: 15, l: 14, ppg: 109.0, oppg: 106.6, srs: 1.39, l10w: 3, hw: 7, hl: 6, aw: 8, al: 8 },
+      { code: "CLE", nameKo: "클리블랜드 캐벌리어스", conf: "E", w: 13, l: 17, ppg: 115.0, oppg: 117.0, srs: -1.99, l10w: 4, hw: 9, hl: 8, aw: 4, al: 9 },
+      { code: "TOR", nameKo: "토론토 랩터스", conf: "E", w: 12, l: 17, ppg: 111.6, oppg: 111.4, srs: 0.53, l10w: 4, hw: 7, hl: 8, aw: 5, al: 9 },
+      { code: "CHI", nameKo: "시카고 불스", conf: "E", w: 12, l: 17, ppg: 114.9, oppg: 119.2, srs: -3.73, l10w: 5, hw: 6, hl: 9, aw: 6, al: 8 },
+      { code: "IND", nameKo: "인디애나 페이서스", conf: "E", w: 12, l: 17, ppg: 113.9, oppg: 113.8, srs: -0.23, l10w: 6, hw: 6, hl: 7, aw: 6, al: 9 },
+      { code: "BKN", nameKo: "브루클린 네츠", conf: "E", w: 11, l: 18, ppg: 110.5, oppg: 114.9, srs: -4.46, l10w: 6, hw: 4, hl: 10, aw: 7, al: 8 },
+      { code: "CHA", nameKo: "샬럿 호네츠", conf: "E", w: 10, l: 18, ppg: 103.9, oppg: 108.5, srs: -4.97, l10w: 6, hw: 8, hl: 9, aw: 2, al: 9 },
+      { code: "WAS", nameKo: "워싱턴 위저즈", conf: "E", w: 11, l: 19, ppg: 108.8, oppg: 114.7, srs: -5.94, l10w: 4, hw: 6, hl: 8, aw: 5, al: 11 },
+      { code: "MIL", nameKo: "밀워키 벅스", conf: "E", w: 5, l: 26, ppg: 109.6, oppg: 120.4, srs: -8.74, l10w: 2, hw: 4, hl: 12, aw: 1, al: 14 }
+    ];
+
+    let HOME_ADV = 2.4;
+    let B2B_PENALTY = 1.4;
+    const SPREAD_STD = 12.0;
+    const TOTAL_STD = 17.5;
+    const KELLY_FRACTION = 0.25;
+    const MAX_BET_PCT = 0.03;
+
+    const state = {
+      activeTab: "matchup",
+      homeCode: "BOS",
+      awayCode: "LAL",
+      confFilter: "ALL",
+      sortKey: "srs"
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function erf(x) {
+      const sign = x >= 0 ? 1 : -1;
+      x = Math.abs(x);
+      const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741;
+      const a4 = -1.453152027, a5 = 1.061405429, p = 0.3275911;
+      const t = 1.0 / (1.0 + p * x);
+      const y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
+      return sign * y;
+    }
+
+    function normCDF(z) {
+      return 0.5 * (1.0 + erf(z / Math.SQRT2));
+    }
+
+    function calcPayout(oddsA, oddsB) {
+      if (!(oddsA > 1 && oddsB > 1)) return 0;
+      return 1 / ((1 / oddsA) + (1 / oddsB));
+    }
+
+    function calcKelly(prob, odds) {
+      const b = odds - 1;
+      if (b <= 0) return 0;
+      const full = (b * prob - (1 - prob)) / b;
+      if (full <= 0) return 0;
+      return Math.min(full * KELLY_FRACTION, MAX_BET_PCT);
+    }
+
+    function getTeam(code) {
+      return TEAMS.find((t) => t.code === code) || TEAMS[0];
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      el.classList.add("opacity-100");
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => {
+        el.classList.remove("opacity-100");
+        el.classList.add("opacity-0");
+      }, 1800);
+    }
+
+    function populateSelects() {
+      const sorted = [...TEAMS].sort((a, b) => b.srs - a.srs);
+      const opts = sorted
+        .map((t) => `<option value="${t.code}">${t.nameKo} (${t.w}-${t.l})</option>`)
+        .join("");
+      $("select-home").innerHTML = opts;
+      $("select-away").innerHTML = opts;
+      $("select-home").value = state.homeCode;
+      $("select-away").value = state.awayCode;
+    }
+
+    function formatShortName(team) {
+      return team.nameKo.split(" ").pop();
+    }
+
+    function l10MomentumPts(team) {
+      const seasonPct = team.w / (team.w + team.l);
+      const l10Pct = team.l10w / 10;
+      // 최근 10경기 승률 편차를 최대 ±2.5점으로 변환 (동적 Elo 모멘텀 근사)
+      return clamp((l10Pct - seasonPct) * 6.5, -2.5, 2.5);
+    }
+
+    function venueSplitPts(team, isHome) {
+      const seasonPct = team.w / (team.w + team.l);
+      const venuePct = isHome
+        ? team.hw / Math.max(1, team.hw + team.hl)
+        : team.aw / Math.max(1, team.aw + team.al);
+      // 홈/원정 편차를 최대 ±1.8점으로 반영 (단순 홈 어드밴티지 +2.4점 대비 팀별 고유 특성)
+      return clamp((venuePct - seasonPct) * 5.0, -1.8, 1.8);
+    }
+
+    function renderMatchup() {
+      const home = getTeam(state.homeCode);
+      const away = getTeam(state.awayCode);
+      const homeB2B = $("home-b2b").checked;
+      const awayB2B = $("away-b2b").checked;
+      const useL10 = $("toggle-l10").checked;
+      const useSplit = $("toggle-split").checked;
+      const useCap = $("toggle-overlay-cap").checked;
+
+      const fInjury = Number($("f-injury").value) || 0;
+      const fChem = Number($("f-chemistry").value) || 0;
+      const fTact = Number($("f-tactics").value) || 0;
+      const fMental = Number($("f-mental").value) || 0;
+      const fMotiv = Number($("f-motivation").value) || 0;
+      const fEnv = Number($("f-env").value) || 0;
+      const fPace = Number($("f-pace").value) || 0;
+
+      const fmtPts = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(v % 0.5 === 0 ? 1 : 2)}점`;
+      $("lbl-f-injury").textContent = fmtPts(fInjury);
+      $("lbl-f-chemistry").textContent = fmtPts(fChem);
+      $("lbl-f-tactics").textContent = fmtPts(fTact);
+      $("lbl-f-mental").textContent = fmtPts(fMental);
+      $("lbl-f-motivation").textContent = fmtPts(fMotiv);
+      $("lbl-f-env").textContent = fmtPts(fEnv);
+      $("lbl-f-pace").textContent = fmtPts(fPace);
+
+      const envHint = $("env-hint");
+      if (home.code === "DEN" || home.code === "UTA") {
+        envHint.classList.remove("hidden");
+        envHint.textContent = `참고: ${home.nameKo} 홈은 고지대 환경입니다. 원정팀 체력 변수를 +0.5~+1.0점 고려해 보세요.`;
+      } else {
+        envHint.classList.add("hidden");
+      }
+
+      const rawOverlay = fInjury + fChem + fTact + fMental + fMotiv + fEnv;
+      const overlay = useCap ? clamp(rawOverlay, -6.0, 6.0) : rawOverlay;
+      const capped = useCap && Math.abs(rawOverlay) > 6.0;
+
+      $("overlay-total-badge").textContent = capped
+        ? `${overlay >= 0 ? "+" : ""}${overlay.toFixed(1)}점 (상한 적용)`
+        : `${overlay >= 0 ? "+" : ""}${overlay.toFixed(1)}점`;
+      $("model-badge").textContent = overlay !== 0 || fPace !== 0 ? "종합 변수 반영됨" : (useL10 || useSplit ? "동적 통계 ON" : "기본 SRS 모드");
+
+      // 팀 요약
+      $("home-summary").innerHTML =
+        `<div class="font-bold text-slate-900">${home.w}승 ${home.l}패 <span class="text-slate-500 font-normal">L10 ${home.l10w}-${10 - home.l10w}</span></div>` +
+        `<div>홈 ${home.hw}-${home.hl} · SRS <strong class="${home.srs >= 0 ? "text-orange-600" : "text-slate-600"}">${home.srs >= 0 ? "+" : ""}${home.srs.toFixed(2)}</strong></div>` +
+        `<div class="text-[11px] text-slate-500">득 ${home.ppg.toFixed(1)} · 실 ${home.oppg.toFixed(1)}</div>`;
+
+      $("away-summary").innerHTML =
+        `<div class="font-bold text-slate-900">${away.w}승 ${away.l}패 <span class="text-slate-500 font-normal">L10 ${away.l10w}-${10 - away.l10w}</span></div>` +
+        `<div>원정 ${away.aw}-${away.al} · SRS <strong class="${away.srs >= 0 ? "text-slate-900" : "text-slate-600"}">${away.srs >= 0 ? "+" : ""}${away.srs.toFixed(2)}</strong></div>` +
+        `<div class="text-[11px] text-slate-500">득 ${away.ppg.toFixed(1)} · 실 ${away.oppg.toFixed(1)}</div>`;
+
+      // 동적 점수차 계산
+      const baseDiff = home.srs - away.srs;
+      const b2bDiff = (homeB2B ? -B2B_PENALTY : 0) + (awayB2B ? B2B_PENALTY : 0);
+      const l10Diff = useL10 ? (l10MomentumPts(home) - l10MomentumPts(away)) : 0;
+      const splitDiff = useSplit ? (venueSplitPts(home, true) - venueSplitPts(away, false)) : 0;
+
+      const statMargin = baseDiff + HOME_ADV + b2bDiff + l10Diff + splitDiff;
+      const pHomeStat = normCDF(statMargin / SPREAD_STD);
+      const predMargin = statMargin + overlay;
+      const baseHomePts = (home.ppg + away.oppg) / 2;
+      const baseAwayPts = (away.ppg + home.oppg) / 2;
+      const predTotal = baseHomePts + baseAwayPts + fPace;
+      const estHomePts = (predTotal + predMargin) / 2;
+      const estAwayPts = (predTotal - predMargin) / 2;
+      const pHome = normCDF(predMargin / SPREAD_STD);
+      const pAway = 1 - pHome;
+      const deltaPct = (pHome - pHomeStat) * 100;
+
+      $("pred-home-label").textContent = `${formatShortName(home)} (홈)`;
+      $("pred-away-label").textContent = `${formatShortName(away)} (원정)`;
+      $("pred-home-prob").textContent = `${(pHome * 100).toFixed(1)}%`;
+      $("pred-away-prob").textContent = `${(pAway * 100).toFixed(1)}%`;
+      $("pred-margin").textContent = `${predMargin >= 0 ? "+" : ""}${predMargin.toFixed(1)}점`;
+      $("prob-bar-home").style.width = `${(pHome * 100).toFixed(1)}%`;
+      $("prob-bar-away").style.width = `${(pAway * 100).toFixed(1)}%`;
+
+      $("baseline-compare").innerHTML =
+        `<span>통계 기본 승률: <strong>${(pHomeStat * 100).toFixed(1)}%</strong> (${statMargin >= 0 ? "+" : ""}${statMargin.toFixed(1)}점)</span>` +
+        `<span class="font-bold ${Math.abs(deltaPct) < 0.05 ? "text-slate-400" : deltaPct > 0 ? "text-orange-600" : "text-slate-800"}">보정 효과 ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%p</span>`;
+
+      $("margin-breakdown").innerHTML =
+        `<span>SRS ${baseDiff >= 0 ? "+" : ""}${baseDiff.toFixed(1)}</span>` +
+        `<span>홈 +${HOME_ADV.toFixed(1)}</span>` +
+        `<span>L10 ${l10Diff >= 0 ? "+" : ""}${l10Diff.toFixed(1)}</span>` +
+        `<span>스플릿 ${splitDiff >= 0 ? "+" : ""}${splitDiff.toFixed(1)}</span>` +
+        (b2bDiff !== 0 ? `<span>B2B ${b2bDiff >= 0 ? "+" : ""}${b2bDiff.toFixed(1)}</span>` : "") +
+        (fInjury !== 0 ? `<span class="text-orange-600 font-semibold">부상 ${fInjury >= 0 ? "+" : ""}${fInjury.toFixed(1)}</span>` : "") +
+        (fChem !== 0 ? `<span class="text-orange-600 font-semibold">조직력 ${fChem >= 0 ? "+" : ""}${fChem.toFixed(1)}</span>` : "") +
+        (fTact !== 0 ? `<span class="text-orange-600 font-semibold">전술 ${fTact >= 0 ? "+" : ""}${fTact.toFixed(1)}</span>` : "") +
+        (fMental !== 0 ? `<span class="text-orange-600 font-semibold">멘탈 ${fMental >= 0 ? "+" : ""}${fMental.toFixed(1)}</span>` : "") +
+        (fMotiv !== 0 ? `<span class="text-orange-600 font-semibold">동기 ${fMotiv >= 0 ? "+" : ""}${fMotiv.toFixed(1)}</span>` : "") +
+        (fEnv !== 0 ? `<span class="text-orange-600 font-semibold">환경 ${fEnv >= 0 ? "+" : ""}${fEnv.toFixed(1)}</span>` : "") +
+        (capped ? `<span class="text-rose-600 font-bold">상한캡 적용</span>` : "");
+
+      try {
+        localStorage.setItem("nba_proto_ultra_v1", JSON.stringify({
+          homeCode: state.homeCode, awayCode: state.awayCode,
+          bankroll, mlH, mlA, spreadLine, spH, spA, totalLine, overO, underO
+        }));
+      } catch (err) {}
+
+      $("est-home-name").textContent = `${formatShortName(home)} 예상`;
+      $("est-away-name").textContent = `${formatShortName(away)} 예상`;
+      $("est-home-pts").textContent = estHomePts.toFixed(1);
+      $("est-away-pts").textContent = estAwayPts.toFixed(1);
+      $("est-total-pts").textContent = predTotal.toFixed(1);
+
+      const bankroll = Math.max(0, Number($("input-bankroll").value) || 0);
+      const mlH = Number($("ml-home-odds").value) || 1.01;
+      const mlA = Number($("ml-away-odds").value) || 1.01;
+      const spreadLine = Number($("spread-line").value) || 0;
+      const spH = Number($("spread-home-odds").value) || 1.01;
+      const spA = Number($("spread-away-odds").value) || 1.01;
+      const totalLine = Number($("total-line").value) || 220;
+      const overO = Number($("over-odds").value) || 1.01;
+      const underO = Number($("under-odds").value) || 1.01;
+
+      $("payout-ml").textContent = `환급률 ${(calcPayout(mlH, mlA) * 100).toFixed(1)}%`;
+      $("payout-spread").textContent = `환급률 ${(calcPayout(spH, spA) * 100).toFixed(1)}%`;
+      $("payout-total").textContent = `환급률 ${(calcPayout(overO, underO) * 100).toFixed(1)}%`;
+
+      const pHomeCover = normCDF((predMargin + spreadLine) / SPREAD_STD);
+      const pOver = normCDF((predTotal - totalLine) / TOTAL_STD);
+
+      const markets = [
+        { group: "승/패", label: `${formatShortName(home)} 승`, prob: pHome, odds: mlH },
+        { group: "승/패", label: `${formatShortName(away)} 승`, prob: pAway, odds: mlA },
+        { group: "핸디캡", label: `${formatShortName(home)} ${spreadLine >= 0 ? "+" : ""}${spreadLine}`, prob: pHomeCover, odds: spH },
+        { group: "핸디캡", label: `${formatShortName(away)} ${-spreadLine >= 0 ? "+" : ""}${-spreadLine}`, prob: 1 - pHomeCover, odds: spA },
+        { group: "언더/오버", label: `오버 (${totalLine})`, prob: pOver, odds: overO },
+        { group: "언더/오버", label: `언더 (${totalLine})`, prob: 1 - pOver, odds: underO }
+      ];
+
+      window._lastSnapshot = {
+        date: new Date().toISOString().slice(0, 10),
+        homeCode: home.code,
+        homeName: home.nameKo,
+        awayCode: away.code,
+        awayName: away.nameKo,
+        statMargin: Number(statMargin.toFixed(2)),
+        predMargin: Number(predMargin.toFixed(2)),
+        predTotal: Number(predTotal.toFixed(1)),
+        pHomeStat: Number(pHomeStat.toFixed(4)),
+        pHomeAdj: Number(pHome.toFixed(4)),
+        spreadLine,
+        totalLine,
+        factors: { fInjury, fChem, fTact, fMental, fMotiv, fEnv, fPace, overlay: Number(overlay.toFixed(2)) },
+        markets: markets.map((m, i) => ({
+          idx: i,
+          group: m.group,
+          label: m.label,
+          prob: Number(m.prob.toFixed(4)),
+          statProb: Number((
+            i === 0 ? pHomeStat :
+            i === 1 ? 1 - pHomeStat :
+            i === 2 ? normCDF((statMargin + spreadLine) / SPREAD_STD) :
+            i === 3 ? 1 - normCDF((statMargin + spreadLine) / SPREAD_STD) :
+            i === 4 ? normCDF((baseHomePts + baseAwayPts - totalLine) / TOTAL_STD) :
+            1 - normCDF((baseHomePts + baseAwayPts - totalLine) / TOTAL_STD)
+          ).toFixed(4)),
+          odds: m.odds,
+          ev: Number((m.prob * m.odds - 1).toFixed(4)),
+          stake: Math.round(bankroll * calcKelly(m.prob, m.odds))
+        }))
+      };
+      const saveSel = $("save-market-select");
+      if (saveSel && saveSel.options.length === 6) {
+        markets.forEach((m, i) => {
+          saveSel.options[i].textContent = `${m.group} · ${m.label} (${m.odds.toFixed(2)})`;
+        });
+      }
+
+      $("market-cards").innerHTML = markets.map((m) => {
+        const ev = m.prob * m.odds - 1;
+        const implied = 1 / m.odds;
+        const k = calcKelly(m.prob, m.odds);
+        const recAmount = bankroll * k;
+
+        let badgeClass = "bg-rose-50 text-rose-700 border-rose-200";
+        let badgeText = "패스";
+        let rowBorder = "border-slate-200";
+        if (ev >= 0.03) {
+          badgeClass = "bg-emerald-50 text-emerald-700 border-emerald-200";
+          badgeText = "가치 있음";
+          rowBorder = "border-emerald-300 bg-emerald-50/30";
+        } else if (ev >= 0) {
+          badgeClass = "bg-amber-50 text-amber-700 border-amber-200";
+          badgeText = "경계";
+        }
+
+        return `
+          <div class="rounded-xl border ${rowBorder} p-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${m.group}</span>
+                <span class="text-sm font-bold text-slate-900 truncate">${m.label}</span>
+              </div>
+              <div class="text-[11px] text-slate-500 mt-1 tabular-nums">
+                모델 ${(m.prob * 100).toFixed(1)}% · 배당 ${m.odds.toFixed(2)} (내재 ${(implied * 100).toFixed(1)}%)
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="flex items-center justify-end gap-1.5">
+                <span class="text-sm font-extrabold tabular-nums ${ev >= 0.03 ? "text-emerald-600" : ev >= 0 ? "text-amber-600" : "text-rose-600"}">
+                  ${ev >= 0 ? "+" : ""}${(ev * 100).toFixed(1)}%
+                </span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${badgeText}</span>
+              </div>
+              <div class="text-[11px] text-slate-600 mt-0.5 tabular-nums">
+                ${ev > 0 ? `권장 ${Math.round(recAmount).toLocaleString("ko-KR")}원 (${(k * 100).toFixed(1)}%)` : "베팅 비추천"}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderRankings() {
+      let list = state.confFilter === "ALL"
+        ? [...TEAMS]
+        : TEAMS.filter((t) => t.conf === state.confFilter);
+
+      list.sort((a, b) => {
+        if (state.sortKey === "l10") return b.l10w - a.l10w || b.srs - a.srs;
+        if (state.sortKey === "pct") return (b.w / (b.w + b.l)) - (a.w / (a.w + a.l));
+        if (state.sortKey === "ppg") return b.ppg - a.ppg;
+        return b.srs - a.srs;
+      });
+
+      const maxAbsSrs = 11.0;
+
+      $("rankings-list").innerHTML = list.map((t, idx) => {
+        const pct = ((t.w / (t.w + t.l)) * 100).toFixed(1);
+        const barW = Math.min(100, (Math.abs(t.srs) / maxAbsSrs) * 100);
+        const barColor = t.srs >= 0 ? "bg-orange-500" : "bg-slate-400";
+        return `
+          <button type="button" data-pick-team="${t.code}" class="w-full py-2.5 flex items-center gap-2.5 text-left hover:bg-slate-50 rounded-lg px-1 transition">
+            <span class="w-5 text-xs font-bold text-slate-400 tabular-nums text-center">${idx + 1}</span>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-sm font-semibold text-slate-900 truncate">${t.nameKo}</span>
+                <span class="text-xs font-bold tabular-nums shrink-0 ${t.srs >= 0 ? "text-orange-600" : "text-slate-500"}">
+                  SRS ${t.srs >= 0 ? "+" : ""}${t.srs.toFixed(2)}
+                </span>
+              </div>
+              <div class="flex items-center justify-between text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                <span>${t.conf === "W" ? "서부" : "동부"} · ${t.w}-${t.l} (${pct}%) · L10 ${t.l10w}-${10 - t.l10w}</span>
+                <span>홈 ${t.hw}-${t.hl}</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 rounded-full mt-1 overflow-hidden">
+                <div class="h-full ${barColor} rounded-full" style="width: ${barW}%"></div>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    // ========== 브라우저 내 동적 Elo 백테스팅 엔진 (nba_proto_model.py 동일 로직) ==========
+    function mulberry32(a) {
+      return function() {
+        let t = (a += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function randNormal(rng) {
+      let u = 0, v = 0;
+      while (u === 0) u = rng();
+      while (v === 0) v = rng();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    function makeDemoGames(n = 360) {
+      const rng = mulberry32(42);
+      const teamCodes = TEAMS.map((t) => t.code);
+      const strength = {};
+      TEAMS.forEach((t) => { strength[t.code] = t.srs; });
+      const base = new Date("2026-10-22T00:00:00Z");
+      const rows = [];
+      for (let i = 0; i < n; i++) {
+        const hi = Math.floor(rng() * teamCodes.length);
+        let ai = Math.floor(rng() * teamCodes.length);
+        if (ai === hi) ai = (ai + 1) % teamCodes.length;
+        const h = teamCodes[hi], a = teamCodes[ai];
+        const d = new Date(base.getTime() + Math.floor(i / 6) * 86400000);
+        const trueMargin = strength[h] - strength[a] + 2.4;
+        const trueTotal = 226.0 + randNormal(rng) * 4.0;
+        let hp = Math.round(Math.max(85, (trueTotal + trueMargin) / 2 + randNormal(rng) * 7.5));
+        let ap = Math.round(Math.max(85, (trueTotal - trueMargin) / 2 + randNormal(rng) * 7.5));
+        if (hp === ap) hp += 3;
+        const trueP = normCDF(trueMargin / SPREAD_STD);
+        const vig = 1 / 0.86;
+        const mlH = Number(Math.max(1.05, 1 / (clamp(trueP, 0.1, 0.9) * vig)).toFixed(2));
+        const mlA = Number(Math.max(1.05, 1 / (clamp(1 - trueP, 0.1, 0.9) * vig)).toFixed(2));
+        rows.push({
+          date: d.toISOString().slice(0, 10),
+          home_team: h,
+          away_team: a,
+          home_pts: hp,
+          away_pts: ap,
+          ml_home_odds: mlH,
+          ml_away_odds: mlA,
+          spread_line: Math.round(-(trueMargin + randNormal(rng) * 1.5) * 2) / 2,
+          spread_home_odds: 1.72,
+          spread_away_odds: 1.72,
+          total_line: Math.round((trueTotal + randNormal(rng) * 2.5) * 2) / 2,
+          over_odds: 1.72,
+          under_odds: 1.72
+        });
+      }
+      return rows;
+    }
+
+    function runEloBacktestJS(games, label) {
+      const sorted = [...games].sort((a, b) => a.date.localeCompare(b.date));
+      const elos = {};
+      const lastDate = {};
+      const scored = {};
+      const allowed = {};
+      let leaguePtsSum = 0, leagueTeamGames = 0;
+
+      const ELO_K = 20, ELO_HOME = 65, ELO_B2B = 35, ELO_TO_PTS = 28;
+      const warmup = Math.min(80, Math.floor(sorted.length / 4));
+      let evalGames = 0, correct = 0;
+      let brierSum = 0, logLossSum = 0;
+      let bankroll = 1000000, peak = 1000000, mdd = 0, totalStaked = 0, totalPnl = 0, bets = 0;
+
+      function ensure(t) {
+        if (elos[t] === undefined) { elos[t] = 1500; scored[t] = []; allowed[t] = []; }
+      }
+      function avgLast(arr, def) {
+        if (!arr.length) return def;
+        const s = arr.slice(-10);
+        return s.reduce((a, b) => a + b, 0) / s.length;
+      }
+
+      sorted.forEach((g, idx) => {
+        ensure(g.home_team); ensure(g.away_team);
+        const dMs = Date.parse(g.date);
+        let hAdj = ELO_HOME;
+        if (lastDate[g.home_team] && (dMs - lastDate[g.home_team]) <= 86400000 * 1.1) hAdj -= ELO_B2B;
+        if (lastDate[g.away_team] && (dMs - lastDate[g.away_team]) <= 86400000 * 1.1) hAdj += ELO_B2B;
+
+        const eloDiff = (elos[g.home_team] + hAdj) - elos[g.away_team];
+        const pHome = 1 / (1 + Math.pow(10, -eloDiff / 400));
+        const predMargin = eloDiff / ELO_TO_PTS;
+        const base = leagueTeamGames ? leaguePtsSum / leagueTeamGames : 113.5;
+        const rawH = (avgLast(scored[g.home_team], base) + avgLast(allowed[g.away_team], base)) / 2 + predMargin / 2;
+        const rawA = (avgLast(scored[g.away_team], base) + avgLast(allowed[g.home_team], base)) / 2 - predMargin / 2;
+        const nEff = Math.min(scored[g.home_team].length, scored[g.away_team].length, 10);
+        const w = 0.25 + 0.055 * nEff;
+        const predTotal = w * (rawH + rawA) + (1 - w) * 2 * base;
+
+        const actualWin = g.home_pts > g.away_pts ? 1 : 0;
+
+        if (idx >= warmup) {
+          evalGames++;
+          const pc = clamp(pHome, 1e-6, 1 - 1e-6);
+          brierSum += Math.pow(pc - actualWin, 2);
+          logLossSum += -(actualWin * Math.log(pc) + (1 - actualWin) * Math.log(1 - pc));
+          if ((pc >= 0.5 && actualWin === 1) || (pc < 0.5 && actualWin === 0)) correct++;
+
+          const cands = [];
+          if (g.ml_home_odds > 1 && g.ml_away_odds > 1) {
+            cands.push([pHome, g.ml_home_odds, actualWin === 1]);
+            cands.push([1 - pHome, g.ml_away_odds, actualWin === 0]);
+          }
+          if (!isNaN(g.spread_line) && g.spread_home_odds > 1 && g.spread_away_odds > 1 && (g.home_pts - g.away_pts + g.spread_line) !== 0) {
+            const pCov = normCDF((predMargin + g.spread_line) / SPREAD_STD);
+            cands.push([pCov, g.spread_home_odds, (g.home_pts - g.away_pts + g.spread_line) > 0]);
+            cands.push([1 - pCov, g.spread_away_odds, (g.home_pts - g.away_pts + g.spread_line) < 0]);
+          }
+          if (!isNaN(g.total_line) && g.over_odds > 1 && g.under_odds > 1 && (g.home_pts + g.away_pts) !== g.total_line) {
+            const pOv = normCDF((predTotal - g.total_line) / TOTAL_STD);
+            cands.push([pOv, g.over_odds, (g.home_pts + g.away_pts) > g.total_line]);
+            cands.push([1 - pOv, g.under_odds, (g.home_pts + g.away_pts) < g.total_line]);
+          }
+
+          let best = null, bestEv = 0.03;
+          cands.forEach(([p, o, won]) => {
+            const ev = p * o - 1;
+            if (ev > bestEv) { bestEv = ev; best = [p, o, won]; }
+          });
+          if (best) {
+            const [p, o, won] = best;
+            const k = calcKelly(p, o);
+            if (k > 0) {
+              const stake = bankroll * k;
+              const pnl = won ? stake * (o - 1) : -stake;
+              bankroll += pnl;
+              totalStaked += stake;
+              totalPnl += pnl;
+              bets++;
+              peak = Math.max(peak, bankroll);
+              mdd = Math.max(mdd, (peak - bankroll) / peak);
+            }
+          }
+        }
+
+        // Update Elo after evaluation
+        const margin = Math.abs(g.home_pts - g.away_pts);
+        const mov = Math.pow(margin + 3, 0.8) / (7.5 + 0.006 * Math.abs(eloDiff));
+        const delta = ELO_K * mov * (actualWin - pHome);
+        elos[g.home_team] += delta;
+        elos[g.away_team] -= delta;
+        lastDate[g.home_team] = dMs;
+        lastDate[g.away_team] = dMs;
+        scored[g.home_team].push(g.home_pts);
+        allowed[g.home_team].push(g.away_pts);
+        scored[g.away_team].push(g.away_pts);
+        allowed[g.away_team].push(g.home_pts);
+        leaguePtsSum += g.home_pts + g.away_pts;
+        leagueTeamGames += 2;
+      });
+
+      $("bt-results").classList.remove("hidden");
+      $("bt-source").textContent = `${label} (${evalGames}경기 평가)`;
+      $("bt-acc").textContent = evalGames ? `${((correct / evalGames) * 100).toFixed(2)}%` : "-";
+      const roi = totalStaked > 0 ? (totalPnl / totalStaked) * 100 : null;
+      $("bt-roi").textContent = roi !== null ? `${roi >= 0 ? "+" : ""}${roi.toFixed(2)}%` : "배당 없음";
+      $("bt-roi").className = `text-lg font-extrabold ${roi === null ? "text-slate-500" : roi >= 0 ? "text-emerald-600" : "text-rose-600"}`;
+      $("bt-scores").textContent = evalGames ? `${(brierSum / evalGames).toFixed(3)} / ${(logLossSum / evalGames).toFixed(3)}` : "-";
+      $("bt-mdd").textContent = bets ? `${bets}건 / ${(mdd * 100).toFixed(1)}%` : "0건";
+
+      const top5 = Object.entries(elos).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      $("bt-top-elos").innerHTML = top5.map(([code, val], i) => {
+        const t = TEAMS.find((x) => x.code === code);
+        return `<div class="flex justify-between py-1 border-b border-slate-100 last:border-0"><span>${i + 1}. ${t ? t.nameKo : code}</span><strong class="text-slate-900">${val.toFixed(1)}</strong></div>`;
+      }).join("");
+    }
+
+    function parseCsvText(text) {
+      const lines = text.trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return [];
+      const headers = lines[0].replace(/^\uFEFF/, "").split(",").map((h) => h.trim());
+      return lines.slice(1).map((line) => {
+        const cols = line.split(",").map((c) => c.trim());
+        const obj = {};
+        headers.forEach((h, i) => { obj[h] = cols[i] ?? ""; });
+        return {
+          date: obj.date,
+          home_team: obj.home_team,
+          away_team: obj.away_team,
+          home_pts: Number(obj.home_pts),
+          away_pts: Number(obj.away_pts),
+          ml_home_odds: Number(obj.ml_home_odds),
+          ml_away_odds: Number(obj.ml_away_odds),
+          spread_line: obj.spread_line !== "" && obj.spread_line !== undefined ? Number(obj.spread_line) : NaN,
+          spread_home_odds: Number(obj.spread_home_odds),
+          spread_away_odds: Number(obj.spread_away_odds),
+          total_line: obj.total_line !== "" && obj.total_line !== undefined ? Number(obj.total_line) : NaN,
+          over_odds: Number(obj.over_odds),
+          under_odds: Number(obj.under_odds)
+        };
+      }).filter((r) => r.date && r.home_team && r.away_team && !isNaN(r.home_pts) && !isNaN(r.away_pts));
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ["matchup", "combo", "rankings", "backtest", "journal"].forEach((t) => {
+        $("view-" + t).classList.toggle("hidden", t !== tab);
+        $("tab-" + t).className = `${t === tab ? "tab-active" : "tab-inactive"} py-2 rounded-xl text-[10.5px] font-semibold transition relative`;
+      });
+      if (tab === "combo") renderCombo();
+      if (tab === "rankings") renderRankings();
+      if (tab === "journal") renderJournal();
+    }
+
+    function resetDefaults() {
+      state.homeCode = "BOS";
+      state.awayCode = "LAL";
+      $("select-home").value = state.homeCode;
+      $("select-away").value = state.awayCode;
+      $("home-b2b").checked = false;
+      $("away-b2b").checked = false;
+      $("toggle-l10").checked = true;
+      $("toggle-split").checked = true;
+      ["f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env", "f-pace"].forEach((id) => { $(id).value = 0; });
+      $("toggle-overlay-cap").checked = true;
+      $("input-bankroll").value = 100000;
+      $("ml-home-odds").value = 1.55;
+      $("ml-away-odds").value = 2.00;
+      $("spread-line").value = -4.5;
+      $("spread-home-odds").value = 1.72;
+      $("spread-away-odds").value = 1.72;
+      $("total-line").value = 224.5;
+      $("over-odds").value = 1.72;
+      $("under-odds").value = 1.72;
+      renderMatchup();
+      showToast("기본값으로 되돌렸어요.");
+    }
+
+    // 이벤트 연결
+    $("tab-matchup").addEventListener("click", () => switchTab("matchup"));
+    $("tab-rankings").addEventListener("click", () => switchTab("rankings"));
+    $("tab-backtest").addEventListener("click", () => switchTab("backtest"));
+    $("btn-reset-odds").addEventListener("click", resetDefaults);
+
+    $("select-home").addEventListener("change", (e) => { state.homeCode = e.target.value; renderMatchup(); });
+    $("select-away").addEventListener("change", (e) => { state.awayCode = e.target.value; renderMatchup(); });
+    $("btn-swap").addEventListener("click", () => {
+      const tmp = state.homeCode; state.homeCode = state.awayCode; state.awayCode = tmp;
+      $("select-home").value = state.homeCode; $("select-away").value = state.awayCode;
+      const tmpB2B = $("home-b2b").checked;
+      $("home-b2b").checked = $("away-b2b").checked; $("away-b2b").checked = tmpB2B;
+      ["f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env"].forEach((id) => { $(id).value = -Number($(id).value); });
+      renderMatchup();
+    });
+
+    [
+      "home-b2b", "away-b2b", "toggle-l10", "toggle-split", "toggle-overlay-cap",
+      "f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env", "f-pace",
+      "input-bankroll", "ml-home-odds", "ml-away-odds",
+      "spread-line", "spread-home-odds", "spread-away-odds",
+      "total-line", "over-odds", "under-odds"
+    ].forEach((id) => {
+      $(id).addEventListener("input", renderMatchup);
+      $(id).addEventListener("change", renderMatchup);
+    });
+
+    document.querySelectorAll(".conf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.confFilter = btn.dataset.conf;
+        document.querySelectorAll(".conf-btn").forEach((b) => {
+          b.className = `conf-btn ${b.dataset.conf === state.confFilter ? "chip-active" : "chip-inactive"} px-3 py-1.5 rounded-lg border text-xs font-semibold transition`;
+        });
+        renderRankings();
+      });
+    });
+
+    document.querySelectorAll(".sort-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.sortKey = btn.dataset.sort;
+        document.querySelectorAll(".sort-btn").forEach((b) => {
+          b.className = b.dataset.sort === state.sortKey
+            ? "sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-900 text-white font-semibold"
+            : "sort-btn text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold";
+        });
+        renderRankings();
+      });
+    });
+
+    $("rankings-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-pick-team]");
+      if (!btn) return;
+      const code = btn.dataset.pickTeam;
+      if (code === state.awayCode) {
+        state.awayCode = state.homeCode;
+        $("select-away").value = state.awayCode;
+      }
+      state.homeCode = code;
+      $("select-home").value = state.homeCode;
+      switchTab("matchup");
+      renderMatchup();
+      showToast(`${getTeam(code).nameKo} 팀을 홈팀으로 적용했어요.`);
+    });
+
+    $("btn-run-demo-bt").addEventListener("click", () => {
+      runEloBacktestJS(makeDemoGames(360), "데모 360경기 (환급률 86%)");
+      showToast("Elo 백테스트 완료!");
+    });
+
+    $("input-csv-file").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const games = parseCsvText(String(reader.result || ""));
+        if (games.length < 5) {
+          showToast("유효한 경기 데이터가 부족합니다.");
+          return;
+        }
+        runEloBacktestJS(games, file.name);
+        showToast(`${games.length}경기 백테스트 완료!`);
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    $("btn-reset-factors").addEventListener("click", () => {
+      ["f-injury", "f-chemistry", "f-tactics", "f-mental", "f-motivation", "f-env", "f-pace"].forEach((id) => { $(id).value = 0; });
+      renderMatchup();
+      showToast("스카우팅 변수를 0점으로 초기화했어요.");
+    });
+
+    // 저장된 기본 설정 복원
+    try {
+      const saved = JSON.parse(localStorage.getItem("nba_proto_ultra_v1") || "null");
+      if (saved && saved.homeCode && saved.awayCode) {
+        state.homeCode = saved.homeCode;
+        state.awayCode = saved.awayCode;
+        if (saved.bankroll) $("input-bankroll").value = saved.bankroll;
+      }
+    } catch (err) {}
+
+
+    // ========== 복기 로그(기록·원인태깅·오차 비교) 시스템 ==========
+    const JOURNAL_KEY = "nba_proto_journal_v1";
+    const FACTOR_TAGS = ["부상 변수", "전술·상성", "조직력·기복", "멘탈·클러치", "동기부여·휴식", "환경·피로", "과도한 보정", "배당·EV 우위", "운·심판·가비지"];
+    state.journalFilter = "ALL";
+
+    function loadJournal() {
+      try {
+        const raw = localStorage.getItem(JOURNAL_KEY);
+        const arr = JSON.parse(raw || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveJournal(arr) {
+      try {
+        localStorage.setItem(JOURNAL_KEY, JSON.stringify(arr));
+      } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function saveCurrentSnapshotToJournal() {
+      const snap = window._lastSnapshot;
+      if (!snap) return;
+      const idx = Number($("save-market-select").value) || 0;
+      const m = snap.markets[idx] || snap.markets[0];
+      const note = ($("save-note-input").value || "").trim();
+      const stakeAmount = m.stake > 0 ? m.stake : 10000;
+
+      const entry = {
+        id: String(Date.now()),
+        date: snap.date,
+        match: `${formatShortName(getTeam(snap.homeCode))} vs ${formatShortName(getTeam(snap.awayCode))}`,
+        homeCode: snap.homeCode,
+        awayCode: snap.awayCode,
+        market: `${m.group} · ${m.label}`,
+        odds: m.odds,
+        statProb: m.statProb,
+        adjProb: m.prob,
+        ev: m.ev,
+        stake: stakeAmount,
+        overlayPts: snap.factors.overlay,
+        preNote: note,
+        postNote: "",
+        tags: [],
+        status: "PENDING",
+        pnl: 0
+      };
+
+      const arr = loadJournal();
+      arr.unshift(entry);
+      saveJournal(arr);
+      $("save-note-input").value = "";
+      showToast("복기 로그에 저장했어요!");
+      if (state.activeTab === "journal") renderJournal();
+    }
+
+    function renderJournal() {
+      const arr = loadJournal();
+      const settled = arr.filter((r) => r.status === "WIN" || r.status === "LOSE");
+      const wins = settled.filter((r) => r.status === "WIN").length;
+      const totalStaked = settled.reduce((a, r) => a + (Number(r.stake) || 0), 0);
+      const totalPnl = settled.reduce((a, r) => a + (Number(r.pnl) || 0), 0);
+
+      $("j-count").textContent = `${arr.length} / ${settled.length}`;
+      $("j-winrate").textContent = settled.length ? `${((wins / settled.length) * 100).toFixed(1)}%` : "-";
+      const roi = totalStaked > 0 ? (totalPnl / totalStaked) * 100 : null;
+      $("j-roi").textContent = roi !== null ? `${roi >= 0 ? "+" : ""}${roi.toFixed(1)}%` : "-";
+      $("j-roi").className = `text-base font-extrabold ${roi === null ? "text-slate-900" : roi >= 0 ? "text-emerald-600" : "text-rose-600"}`;
+      $("j-pnl").textContent = `${totalPnl >= 0 ? "+" : ""}${Math.round(totalPnl).toLocaleString("ko-KR")}원`;
+      $("j-pnl").className = totalPnl > 0 ? "text-emerald-600" : totalPnl < 0 ? "text-rose-600" : "text-slate-900";
+
+      if (settled.length > 0) {
+        const bStat = settled.reduce((a, r) => a + Math.pow((Number(r.statProb) || 0.5) - (r.status === "WIN" ? 1 : 0), 2), 0) / settled.length;
+        const bAdj = settled.reduce((a, r) => a + Math.pow((Number(r.adjProb) || 0.5) - (r.status === "WIN" ? 1 : 0), 2), 0) / settled.length;
+        $("j-brier").textContent = `통계 ${bStat.toFixed(3)} · 종합 ${bAdj.toFixed(3)}`;
+        $("j-verdict").textContent = bAdj < bStat
+          ? `내 종합 변수 보정이 통계 기본보다 오차를 ${(bStat - bAdj).toFixed(3)} 줄여주고 있어요!`
+          : bAdj > bStat
+            ? `현재는 통계 기본값이 오차가 더 적습니다(차이 ${(bAdj - bStat).toFixed(3)}). 주관 보정폭을 줄여 보세요.`
+            : "통계 기본과 종합 보정의 예측 오차가 동일합니다.";
+      } else {
+        $("j-brier").textContent = "통계 - · 종합 -";
+        $("j-verdict").textContent = "경기가 끝나면 적중/실패를 눌러 내 보정이 실제로 도움이 되는지 확인해 보세요.";
+      }
+
+      // 요인별 통계 집계
+      const tagStats = {};
+      settled.forEach((r) => {
+        (r.tags || []).forEach((tag) => {
+          if (!tagStats[tag]) tagStats[tag] = { win: 0, lose: 0 };
+          if (r.status === "WIN") tagStats[tag].win++;
+          else tagStats[tag].lose++;
+        });
+      });
+      const tagRows = Object.entries(tagStats).sort((a, b) => (b[1].win + b[1].lose) - (a[1].win + a[1].lose));
+      if (tagRows.length === 0) {
+        $("j-factor-stats").innerHTML = '<div class="text-xs text-slate-400">확정된 기록에 요인 태그를 체크하면 여기에서 성공·실패 원인이 집계됩니다.</div>';
+      } else {
+        $("j-factor-stats").innerHTML = tagRows.map(([tag, st]) => {
+          const total = st.win + st.lose;
+          const winPct = Math.round((st.win / total) * 100);
+          return `
+            <div>
+              <div class="flex justify-between text-[11px] mb-1">
+                <span class="font-semibold text-slate-800">${escapeHtml(tag)}</span>
+                <span class="tabular-nums text-slate-600">적중 ${st.win} · 실패 ${st.lose} (${winPct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-rose-200 overflow-hidden">
+                <div class="h-full bg-emerald-500" style="width: ${winPct}%"></div>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // 리스트 렌더링
+      const filtered = state.journalFilter === "ALL" ? arr : arr.filter((r) => r.status === state.journalFilter);
+      if (filtered.length === 0) {
+        $("j-list").innerHTML = '<div class="text-center text-xs text-slate-400 py-6">해당 조건의 복기 기록이 없습니다.</div>';
+        return;
+      }
+
+      $("j-list").innerHTML = filtered.map((r) => {
+        const badge = r.status === "WIN"
+          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">적중</span>'
+          : r.status === "LOSE"
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">실패</span>'
+            : r.status === "PUSH"
+              ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-300">적특</span>'
+              : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">대기</span>';
+
+        const tagChips = FACTOR_TAGS.map((tag) => {
+          const active = (r.tags || []).includes(tag);
+          return `<button type="button" data-action="toggle-tag" data-id="${escapeHtml(r.id)}" data-tag="${escapeHtml(tag)}" class="text-[10px] px-2 py-0.5 rounded-full border transition ${active ? "bg-slate-900 text-white border-slate-900 font-semibold" : "bg-white text-slate-500 border-slate-200"}">${escapeHtml(tag)}</button>`;
+        }).join("");
+
+        return `
+          <div class="rounded-xl border border-slate-200 p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-1.5">
+                  ${badge}
+                  <span class="text-xs font-bold text-slate-900">${escapeHtml(r.match)}</span>
+                </div>
+                <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(r.market)} · 배당 ${Number(r.odds).toFixed(2)} · EV ${r.ev >= 0 ? "+" : ""}${(Number(r.ev) * 100).toFixed(1)}%</div>
+                <div class="text-[10px] text-slate-400 tabular-nums mt-0.5">${escapeHtml(r.date)} · 통계 ${(Number(r.statProb) * 100).toFixed(1)}% → 종합 ${(Number(r.adjProb) * 100).toFixed(1)}% (보정 ${r.overlayPts >= 0 ? "+" : ""}${Number(r.overlayPts).toFixed(1)}점)</div>
+              </div>
+              <button type="button" data-action="delete-log" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600 px-1.5 py-0.5">삭제</button>
+            </div>
+
+            ${r.preNote ? `<div class="text-[11px] bg-slate-50 rounded-lg px-2 py-1 text-slate-600">사전 메모: ${escapeHtml(r.preNote)}</div>` : ""}
+
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" data-action="set-status" data-id="${escapeHtml(r.id)}" data-status="WIN" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${r.status === "WIN" ? "bg-emerald-600 text-white border-emerald-600" : "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50"}">적중 (+${Math.round(r.stake * (r.odds - 1)).toLocaleString("ko-KR")})</button>
+              <button type="button" data-action="set-status" data-id="${escapeHtml(r.id)}" data-status="LOSE" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${r.status === "LOSE" ? "bg-rose-600 text-white border-rose-600" : "bg-white text-rose-700 border-rose-200 hover:bg-rose-50"}">실패 (-${Math.round(r.stake).toLocaleString("ko-KR")})</button>
+              <button type="button" data-action="set-status" data-id="${escapeHtml(r.id)}" data-status="PUSH" class="py-1.5 rounded-lg text-[11px] font-bold border transition ${r.status === "PUSH" ? "bg-slate-700 text-white border-slate-700" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}">적특 (0)</button>
+            </div>
+
+            <div>
+              <div class="text-[10px] font-semibold text-slate-500 mb-1">성공 / 실패 요인 태그</div>
+              <div class="flex flex-wrap gap-1">${tagChips}</div>
+            </div>
+
+            <input type="text" data-action="post-note" data-id="${escapeHtml(r.id)}" value="${escapeHtml(r.postNote || "")}" placeholder="복기 메모 (예: 4쿼터 에이스 파울트러블, 리바운드 열세)"
+              class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] focus:outline-none focus:ring-1 focus:ring-orange-500">
+          </div>
+        `;
+      }).join("");
+    }
+
+    function exportJournalCsv() {
+      const arr = loadJournal();
+      if (!arr.length) {
+        showToast("내보낼 복기 기록이 없습니다.");
+        return;
+      }
+      const cols = ["id", "date", "match", "market", "odds", "statProb", "adjProb", "ev", "stake", "overlayPts", "status", "pnl", "tags", "preNote", "postNote"];
+      const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const lines = [cols.join(",")].concat(arr.map((r) => cols.map((c) => c === "tags" ? escCsv((r.tags || []).join("|")) : escCsv(r[c])).join(",")));
+      const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nba_proto_journal_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("복기 로그 CSV로 백업했어요!");
+    }
+
+    function parseJournalCsv(text) {
+      const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) return [];
+      const splitLine = (line) => {
+        const res = []; let cur = "", inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') inQ = !inQ;
+          else if (ch === "," && !inQ) { res.push(cur); cur = ""; }
+          else cur += ch;
+        }
+        res.push(cur);
+        return res;
+      };
+      const headers = splitLine(lines[0]);
+      return lines.slice(1).map((ln) => {
+        const cols = splitLine(ln);
+        const o = {};
+        headers.forEach((h, i) => { o[h] = cols[i] ?? ""; });
+        return {
+          id: o.id || String(Date.now() + Math.random()),
+          date: o.date,
+          match: o.match,
+          market: o.market,
+          odds: Number(o.odds) || 1.72,
+          statProb: Number(o.statProb) || 0.5,
+          adjProb: Number(o.adjProb) || 0.5,
+          ev: Number(o.ev) || 0,
+          stake: Number(o.stake) || 10000,
+          overlayPts: Number(o.overlayPts) || 0,
+          status: o.status || "PENDING",
+          pnl: Number(o.pnl) || 0,
+          tags: o.tags ? o.tags.split("|").filter(Boolean) : [],
+          preNote: o.preNote || "",
+          postNote: o.postNote || ""
+        };
+      });
+    }
+
+    const COMBO_KEY = "nba_proto_combo_pool_v1";
+
+    function loadComboPool() {
+      try {
+        const raw = localStorage.getItem(COMBO_KEY);
+        const arr = JSON.parse(raw || "[]");
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveComboPool(arr) {
+      localStorage.setItem(COMBO_KEY, JSON.stringify(arr));
+      updateComboBadge();
+    }
+
+    function updateComboBadge() {
+      const n = loadComboPool().length;
+      const badge = $("combo-tab-badge");
+      if (!badge) return;
+      if (n > 0) {
+        badge.textContent = String(n);
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
+
+    function addCurrentPickToCombo() {
+      const snap = window._lastSnapshot;
+      if (!snap) return;
+      const idx = Number($("save-market-select").value) || 0;
+      const m = snap.markets[idx] || snap.markets[0];
+      const matchKey = `${snap.homeCode}_${snap.awayCode}`;
+      const matchLabel = `${formatShortName(getTeam(snap.homeCode))} vs ${formatShortName(getTeam(snap.awayCode))}`;
+      const pick = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        matchKey,
+        date: snap.date,
+        homeCode: snap.homeCode,
+        awayCode: snap.awayCode,
+        match: matchLabel,
+        marketGroup: m.group,
+        market: `${m.group} · ${m.label}`,
+        odds: Number(m.odds),
+        prob: Number(m.prob),
+        statProb: Number(m.statProb),
+        ev: Number(m.ev),
+        overlayPts: Number(snap.factors.overlay || 0)
+      };
+
+      const pool = loadComboPool();
+      const dupIdx = pool.findIndex((p) => p.matchKey === matchKey && p.marketGroup === pick.marketGroup);
+      if (dupIdx >= 0) {
+        pool[dupIdx] = pick;
+        showToast("같은 경기·항목의 후보를 최신 값으로 갱신했어요!");
+      } else {
+        pool.unshift(pick);
+        showToast("조합 후보함에 담았어요! [조합 추천] 탭에서 확인하세요.");
+      }
+      saveComboPool(pool);
+      if (state.activeTab === "combo") renderCombo();
+    }
+
+    function importPendingFromJournal() {
+      const j = loadJournal().filter((item) => item.status === "PENDING" && !String(item.market || "").includes("폴더 조합"));
+      if (!j.length) {
+        showToast("복기 로그에 대기(PENDING) 중인 단일 경기가 없어요.");
+        return;
+      }
+      const pool = loadComboPool();
+      let added = 0;
+      j.forEach((item) => {
+        const matchKey = `${item.homeCode}_${item.awayCode}`;
+        const marketGroup = String(item.market || "").split(" · ")[0] || "승패";
+        if (pool.some((p) => p.matchKey === matchKey && p.market === item.market)) return;
+        pool.push({
+          id: `imp_${item.id}`,
+          matchKey,
+          date: item.date || "",
+          homeCode: item.homeCode || "",
+          awayCode: item.awayCode || "",
+          match: item.match || matchKey,
+          marketGroup,
+          market: item.market || "",
+          odds: Number(item.odds) || 1.0,
+          prob: Number(item.adjProb) || 0.5,
+          statProb: Number(item.statProb) || Number(item.adjProb) || 0.5,
+          ev: Number(item.ev) || (Number(item.adjProb) * Number(item.odds) - 1),
+          overlayPts: Number(item.overlayPts) || 0
+        });
+        added++;
+      });
+      saveComboPool(pool);
+      renderCombo();
+      showToast(added > 0 ? `복기 대기 경기 ${added}건을 후보함에 불러왔어요!` : "이미 모두 후보함에 들어 있어요.");
+    }
+
+    function removeComboPick(id) {
+      const pool = loadComboPool().filter((p) => p.id !== id);
+      saveComboPool(pool);
+      renderCombo();
+    }
+
+    function generateValidCombos(picks, targetLen) {
+      const results = [];
+      const n = picks.length;
+      if (n < targetLen) return results;
+
+      function backtrack(start, chosen, usedMatches) {
+        if (chosen.length === targetLen) {
+          let combOdds = 1;
+          let combProb = 1;
+          for (const c of chosen) {
+            combOdds *= c.odds;
+            combProb *= c.prob;
+          }
+          const combEV = combProb * combOdds - 1;
+          results.push({
+            legs: chosen.slice(),
+            len: targetLen,
+            odds: combOdds,
+            prob: combProb,
+            ev: combEV,
+            score: combEV * combProb
+          });
+          return;
+        }
+        for (let i = start; i < n; i++) {
+          const item = picks[i];
+          if (usedMatches.has(item.matchKey)) continue;
+          usedMatches.add(item.matchKey);
+          chosen.push(item);
+          backtrack(i + 1, chosen, usedMatches);
+          chosen.pop();
+          usedMatches.delete(item.matchKey);
+        }
+      }
+
+      // Limit search pool to top 16 picks by EV to keep mobile instant
+      const capped = picks.slice().sort((a, b) => b.ev - a.ev).slice(0, 16);
+      if (capped.length < targetLen) return results;
+      backtrack(0, [], new Set());
+      return results;
+    }
+
+    function saveComboToJournal(combo) {
+      const bankroll = Math.max(1000, Number($("bankroll").value) || 100000);
+      const k = calcKelly(combo.prob, combo.odds);
+      const stakeAmount = k > 0 ? Math.round(bankroll * k) : 10000;
+      const summary = combo.legs.map((l) => `${l.match}(${l.market.replace(" · ", " ")})`).join(" + ");
+      const entry = {
+        id: String(Date.now()),
+        date: combo.legs[0]?.date || new Date().toISOString().slice(0, 10),
+        match: `${combo.len}폴더 조합`,
+        homeCode: combo.legs[0]?.homeCode || "",
+        awayCode: combo.legs[0]?.awayCode || "",
+        market: `${combo.len}폴더 조합 · ${summary}`,
+        odds: Number(combo.odds.toFixed(2)),
+        statProb: Number(combo.prob.toFixed(4)),
+        adjProb: Number(combo.prob.toFixed(4)),
+        ev: Number(combo.ev.toFixed(4)),
+        stake: stakeAmount,
+        overlayPts: 0,
+        preNote: `자동 추천 ${combo.len}폴더 저장`,
+        postNote: "",
+        tags: ["배당·EV 우위"],
+        status: "PENDING",
+        pnl: 0
+      };
+      const arr = loadJournal();
+      arr.unshift(entry);
+      saveJournal(arr);
+      showToast(`${combo.len}폴더 조합을 복기 로그에 저장했어요!`);
+    }
+
+    function renderCombo() {
+      const pool = loadComboPool();
+      updateComboBadge();
+      $("combo-pool-count").textContent = String(pool.length);
+
+      const poolEl = $("combo-pool-list");
+      if (!pool.length) {
+        poolEl.innerHTML = `<div class="text-center py-5 text-xs text-slate-400 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+          아직 담긴 후보 경기가 없어요.<br><b>경기 분석</b> 탭에서 <b>+ 조합 후보함에 담기</b>를 누르거나,<br>위 <b>복기 대기 불러오기</b> 버튼을 눌러 주세요.
+        </div>`;
+        $("combo-rec-list").innerHTML = `<div class="text-center py-4 text-xs text-slate-400">후보 경기를 2개 이상 담으면 최적 조합을 자동으로 계산해 드려요.</div>`;
+        $("combo-rec-count").textContent = "";
+        return;
+      }
+
+      poolEl.innerHTML = pool.map((p) => {
+        const evPct = (p.ev * 100).toFixed(1);
+        const evCls = p.ev >= 0.03 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : (p.ev > 0 ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-rose-50 text-rose-700 border-rose-200");
+        return `<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-800 truncate">${p.match}</div>
+            <div class="text-[11px] text-slate-600 mt-0.5 flex items-center flex-wrap gap-1.5">
+              <span>${p.market}</span>
+              <span class="font-bold text-slate-800 tabular-nums">@${p.odds.toFixed(2)}</span>
+              <span class="tabular-nums">승률 ${(p.prob * 100).toFixed(1)}%</span>
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold tabular-nums ${evCls}">EV ${p.ev >= 0 ? "+" : ""}${evPct}%</span>
+            </div>
+          </div>
+          <button type="button" data-del-combo="${p.id}" class="shrink-0 w-7 h-7 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 text-sm font-bold leading-none">×</button>
+        </div>`;
+      }).join("");
+
+      poolEl.querySelectorAll("[data-del-combo]").forEach((btn) => {
+        btn.addEventListener("click", () => removeComboPick(btn.getAttribute("data-del-combo")));
+      });
+
+      const evOnly = $("combo-ev-only").checked;
+      const minProb = Number($("combo-min-prob").value) || 0;
+      const sortMode = $("combo-sort").value || "balance";
+      const bankroll = Math.max(1000, Number($("bankroll").value) || 100000);
+      const lens = [];
+      if ($("combo-len-2").checked) lens.push(2);
+      if ($("combo-len-3").checked) lens.push(3);
+      if ($("combo-len-4").checked) lens.push(4);
+
+      const eligible = evOnly ? pool.filter((p) => p.ev > 0) : pool.slice();
+      const uniqueMatches = new Set(eligible.map((p) => p.matchKey)).size;
+
+      const recEl = $("combo-rec-list");
+      if (!lens.length) {
+        recEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-400">조합 폴더 수(2폴더/3폴더/4폴더)를 하나 이상 선택해 주세요.</div>`;
+        $("combo-rec-count").textContent = "";
+        return;
+      }
+      if (uniqueMatches < Math.min(...lens)) {
+        recEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200 px-3">
+          ${evOnly ? "<b>EV+ 조건을 만족하는</b> 서로 다른 경기가 아직 부족해요.<br>후보를 더 담거나, 비교만 보고 싶다면 위 <b>EV+ 필터</b>를 잠깐 해제해 보세요." : "서로 다른 경기를 최소 2개 이상 담아 주세요."}
+        </div>`;
+        $("combo-rec-count").textContent = `적격 ${uniqueMatches}경기`;
+        return;
+      }
+
+      let allCombos = [];
+      lens.forEach((L) => {
+        allCombos = allCombos.concat(generateValidCombos(eligible, L));
+      });
+      allCombos = allCombos.filter((c) => c.prob >= minProb);
+
+      if (!allCombos.length) {
+        recEl.innerHTML = `<div class="text-center py-4 text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200 px-3">
+          설정한 합산 최소 확률(${(minProb * 100).toFixed(0)}%+) 조건에 맞는 조합이 없어요.<br>확률 제한을 낮추거나 2폴더를 체크해 보세요.
+        </div>`;
+        $("combo-rec-count").textContent = "0개";
+        return;
+      }
+
+      allCombos.sort((a, b) => {
+        if (sortMode === "ev") return b.ev - a.ev;
+        if (sortMode === "prob") return b.prob - a.prob;
+        return b.score - a.score;
+      });
+
+      const topCombos = allCombos.slice(0, 8);
+      window._lastTopCombos = topCombos;
+      $("combo-rec-count").textContent = `총 ${allCombos.length}개 중 TOP ${topCombos.length}`;
+
+      recEl.innerHTML = topCombos.map((c, idx) => {
+        const k = calcKelly(c.prob, c.odds);
+        const stake = k > 0 ? Math.round(bankroll * k) : 0;
+        const evPct = (c.ev * 100).toFixed(1);
+        const evCls = c.ev >= 0.05 ? "bg-emerald-50 text-emerald-700 border-emerald-200" : (c.ev > 0 ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-rose-50 text-rose-700 border-rose-200");
+        const tag = idx === 0
+          ? (sortMode === "ev" ? "EV 1위" : (sortMode === "prob" ? "안정 1위" : "밸런스 1위"))
+          : `${c.len}폴더`;
+
+        return `<div class="rounded-xl border border-slate-200 bg-white p-3 space-y-2 shadow-sm">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${idx === 0 ? "bg-orange-600 text-white" : "bg-slate-900 text-white"}">${tag}</span>
+              <span class="text-xs font-extrabold text-slate-900 tabular-nums">합산 @${c.odds.toFixed(2)}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded border text-[10px] font-bold tabular-nums ${evCls}">EV ${c.ev >= 0 ? "+" : ""}${evPct}%</span>
+          </div>
+          <div class="space-y-1">
+            ${c.legs.map((l) => `<div class="flex items-center justify-between text-[11px] bg-slate-50 rounded-lg px-2 py-1">
+              <span class="text-slate-700 font-medium truncate pr-2">${l.match} · <b>${l.market}</b></span>
+              <span class="text-slate-600 tabular-nums shrink-0">@${l.odds.toFixed(2)} (${(l.prob * 100).toFixed(0)}%)</span>
+            </div>`).join("")}
+          </div>
+          <div class="flex items-center justify-between pt-1 text-[11px]">
+            <div class="text-slate-600">
+              합산 승률 <b class="text-slate-900 tabular-nums">${(c.prob * 100).toFixed(1)}%</b> ·
+              권장(1/4켈리) <b class="text-orange-600 tabular-nums">${stake > 0 ? stake.toLocaleString() + "원" : "패스"}</b>
+            </div>
+            <button type="button" data-save-combo="${idx}" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10.5px] font-bold whitespace-nowrap transition">
+              조합 저장
+            </button>
+          </div>
+        </div>`;
+      }).join("");
+
+      recEl.querySelectorAll("[data-save-combo]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = Number(btn.getAttribute("data-save-combo"));
+          const combo = window._lastTopCombos?.[idx];
+          if (combo) saveComboToJournal(combo);
+        });
+      });
+    }
+
+    $("tab-combo").addEventListener("click", () => switchTab("combo"));
+    $("btn-add-combo").addEventListener("click", addCurrentPickToCombo);
+    $("btn-import-pending-combo").addEventListener("click", importPendingFromJournal);
+    $("btn-clear-combo").addEventListener("click", () => {
+      if (!loadComboPool().length) return;
+      saveComboPool([]);
+      renderCombo();
+      showToast("조합 후보함을 비웠어요.");
+    });
+    ["combo-sort", "combo-ev-only", "combo-min-prob", "combo-len-2", "combo-len-3", "combo-len-4"].forEach((id) => {
+      $(id).addEventListener("change", renderCombo);
+    });
+    updateComboBadge();
+
+        $("tab-journal").addEventListener("click", () => switchTab("journal"));
+    $("btn-save-log").addEventListener("click", saveCurrentSnapshotToJournal);
+    $("btn-export-journal").addEventListener("click", exportJournalCsv);
+    $("input-import-journal").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const imported = parseJournalCsv(String(reader.result || ""));
+        if (!imported.length) { showToast("복기 기록을 읽지 못했어요."); return; }
+        saveJournal(imported);
+        renderJournal();
+        showToast(`${imported.length}건의 기록을 불러왔어요!`);
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    document.querySelectorAll(".jfilter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.journalFilter = btn.dataset.jfilter;
+        document.querySelectorAll(".jfilter-btn").forEach((b) => {
+          b.className = b.dataset.jfilter === state.journalFilter
+            ? "jfilter-btn text-[11px] px-2 py-1 round
