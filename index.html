@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -1959,4 +1958,147 @@
         state.journalFilter = btn.dataset.jfilter;
         document.querySelectorAll(".jfilter-btn").forEach((b) => {
           b.className = b.dataset.jfilter === state.journalFilter
-            ? "jfilter-btn text-[11px] px-2 py-1 round
+            ? "jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-900 text-white font-semibold"
+            : "jfilter-btn text-[11px] px-2 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold";
+        });
+        renderJournal();
+      });
+    });
+
+    $("j-list").addEventListener("click", (e) => {
+      const el = e.target.closest("[data-action]");
+      if (!el) return;
+      const action = el.dataset.action;
+      const id = el.dataset.id;
+      const arr = loadJournal();
+      const item = arr.find((r) => r.id === id);
+      if (!item) return;
+
+      if (action === "set-status") {
+        const st = el.dataset.status;
+        item.status = st;
+        item.pnl = st === "WIN" ? item.stake * (item.odds - 1) : st === "LOSE" ? -item.stake : 0;
+        saveJournal(arr);
+        renderJournal();
+        showToast("결과를 반영했어요.");
+      } else if (action === "toggle-tag") {
+        const tag = el.dataset.tag;
+        item.tags = Array.isArray(item.tags) ? item.tags : [];
+        item.tags = item.tags.includes(tag) ? item.tags.filter((t) => t !== tag) : item.tags.concat(tag);
+        saveJournal(arr);
+        renderJournal();
+      } else if (action === "delete-log") {
+        saveJournal(arr.filter((r) => r.id !== id));
+        renderJournal();
+        showToast("기록을 삭제했어요.");
+      }
+    });
+
+    $("j-list").addEventListener("change", (e) => {
+      const el = e.target.closest("[data-action='post-note']");
+      if (!el) return;
+      const arr = loadJournal();
+      const item = arr.find((r) => r.id === el.dataset.id);
+      if (!item) return;
+      item.postNote = el.value;
+      saveJournal(arr);
+    });
+
+
+    // ========== GitHub team_ratings.json 동기화 ==========
+    const RATINGS_SYNC_KEY = "nba_proto_ratings_sync_v1";
+
+    function applyRatingsPayload(payload, persist = true) {
+      if (!payload || !Array.isArray(payload.teams) || payload.teams.length === 0) {
+        return false;
+      }
+      let updatedCount = 0;
+      payload.teams.forEach((rt) => {
+        const team = TEAMS.find((t) => t.code === rt.code);
+        if (!team) return;
+        if (typeof rt.elo === "number" && !isNaN(rt.elo)) {
+          team.srs = Number(((rt.elo - 1500) / 28.0).toFixed(2));
+        }
+        if (typeof rt.avg_scored_l10 === "number" && !isNaN(rt.avg_scored_l10)) {
+          team.ppg = Number(rt.avg_scored_l10.toFixed(1));
+        }
+        if (typeof rt.avg_allowed_l10 === "number" && !isNaN(rt.avg_allowed_l10)) {
+          team.oppg = Number(rt.avg_allowed_l10.toFixed(1));
+        }
+        updatedCount++;
+      });
+
+      if (payload.best_params) {
+        if (typeof payload.best_params.home_adv === "number") {
+          HOME_ADV = Number((payload.best_params.home_adv / 28.0).toFixed(2));
+        }
+        if (typeof payload.best_params.b2b_penalty === "number") {
+          B2B_PENALTY = Number((payload.best_params.b2b_penalty / 28.0).toFixed(2));
+        }
+      }
+
+      const dateText = payload.updated_at_utc ? String(payload.updated_at_utc).slice(0, 10) : "최신";
+      const gamesText = payload.games_count ? ` · ${payload.games_count}경기` : "";
+      $("sync-status-text").textContent = `GitHub 동기화 완료 (${dateText}${gamesText})`;
+      $("sync-status-text").className = "text-[11px] font-bold text-emerald-700 truncate";
+      $("sync-status-sub").textContent = `${updatedCount}개 팀 Elo·L10 득실 · 홈 +${HOME_ADV.toFixed(1)} · B2B -${B2B_PENALTY.toFixed(1)}`;
+
+      if (persist) {
+        try {
+          localStorage.setItem(RATINGS_SYNC_KEY, JSON.stringify(payload));
+        } catch (err) {}
+      }
+      return updatedCount > 0;
+    }
+
+    $("input-ratings-json").addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const payload = JSON.parse(String(reader.result || "{}"));
+          if (!applyRatingsPayload(payload, true)) {
+            showToast("team_ratings.json 형식이 올바르지 않아요.");
+            return;
+          }
+          populateSelects();
+          renderMatchup();
+          if (state.activeTab === "rankings") renderRankings();
+          showToast("GitHub 최신 팀 전력으로 업데이트했어요!");
+        } catch (err) {
+          showToast("JSON 파일을 읽지 못했어요.");
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
+    // 저장된 GitHub 최신 레이팅 복원
+    try {
+      const savedRatings = JSON.parse(localStorage.getItem(RATINGS_SYNC_KEY) || "null");
+      if (savedRatings) applyRatingsPayload(savedRatings, false);
+    } catch (err) {}
+
+    // 초기 렌더링
+    populateSelects();
+    renderMatchup();
+  
+    // GitHub Pages 환경에서 data/team_ratings.json 자동 동기화
+    (function autoSyncFromGitHubPages() {
+      if (!location.protocol.startsWith("http")) return;
+      fetch("./data/team_ratings.json?t=" + Date.now(), { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((payload) => {
+          if (payload && applyRatingsPayload(payload, true)) {
+            populateSelects();
+            renderMatchup();
+            if (state.activeTab === "rankings") renderRankings();
+            showToast("GitHub 최신 팀 전력을 자동으로 불러왔어요!");
+          }
+        })
+        .catch(() => {});
+    })();
+
+  </script>
+</body>
+</html>
