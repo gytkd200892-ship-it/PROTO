@@ -1,27 +1,33 @@
 {
-  "updated_at_utc": "2026-12-23T09:18:32Z",
-  "games_count": 438,
+  "updated_at_utc": "2026-12-24T04:42:23Z",
+  "games_count": 450,
   "best_params": {
     "elo_k": 24.0,
     "home_adv": 50.0,
     "b2b_penalty": 35.0
   },
   "validation": {
-    "brier_score": 0.2238,
-    "ml_accuracy": 0.6397
+    "brier_score": 0.2241,
+    "ml_accuracy": 0.6405
   },
   "teams": [
     {
       "code": "BOS",
-      "elo": 1669.0,
-      "avg_scored_l10": 118.2,
-      "avg_allowed_l10": 105.0
+      "elo": 1671.9,
+      "avg_scored_l10": 116.4,
+      "avg_allowed_l10": 105.3
     },
     {
       "code": "SAS",
-      "elo": 1662.3,
-      "avg_scored_l10": 111.0,
-      "avg_allowed_l10": 103.8
+      "elo": 1666.1,
+      "avg_scored_l10": 108.4,
+      "avg_allowed_l10": 101.9
+    },
+    {
+      "code": "HOU",
+      "elo": 1654.3,
+      "avg_scored_l10": 117.4,
+      "avg_allowed_l10": 109.0
     },
     {
       "code": "LAL",
@@ -30,28 +36,22 @@
       "avg_allowed_l10": 111.2
     },
     {
-      "code": "HOU",
-      "elo": 1638.1,
-      "avg_scored_l10": 118.1,
-      "avg_allowed_l10": 108.6
-    },
-    {
       "code": "MIN",
-      "elo": 1599.6,
-      "avg_scored_l10": 116.1,
-      "avg_allowed_l10": 114.2
-    },
-    {
-      "code": "MIA",
-      "elo": 1576.5,
-      "avg_scored_l10": 117.8,
-      "avg_allowed_l10": 111.4
+      "elo": 1603.5,
+      "avg_scored_l10": 114.9,
+      "avg_allowed_l10": 114.0
     },
     {
       "code": "MEM",
-      "elo": 1570.4,
-      "avg_scored_l10": 106.5,
-      "avg_allowed_l10": 106.1
+      "elo": 1584.2,
+      "avg_scored_l10": 110.9,
+      "avg_allowed_l10": 106.2
+    },
+    {
+      "code": "ATL",
+      "elo": 1561.8,
+      "avg_scored_l10": 111.0,
+      "avg_allowed_l10": 110.7
     },
     {
       "code": "DAL",
@@ -60,46 +60,34 @@
       "avg_allowed_l10": 112.0
     },
     {
-      "code": "DET",
-      "elo": 1556.2,
-      "avg_scored_l10": 110.4,
-      "avg_allowed_l10": 109.2
-    },
-    {
-      "code": "ATL",
-      "elo": 1543.0,
-      "avg_scored_l10": 111.3,
-      "avg_allowed_l10": 111.3
-    },
-    {
-      "code": "ORL",
-      "elo": 1526.1,
-      "avg_scored_l10": 112.2,
-      "avg_allowed_l10": 103.8
-    },
-    {
-      "code": "POR",
-      "elo": 1523.7,
-      "avg_scored_l10": 106.4,
-      "avg_allowed_l10": 112.3
-    },
-    {
-      "code": "PHX",
-      "elo": 1518.5,
-      "avg_scored_l10": 113.0,
-      "avg_allowed_l10": 111.6
+      "code": "MIA",
+      "elo": 1540.6,
+      "avg_scored_l10": 118.3,
+      "avg_allowed_l10": 115.7
     },
     {
       "code": "IND",
-      "elo": 1510.8,
-      "avg_scored_l10": 119.2,
-      "avg_allowed_l10": 110.5
+      "elo": 1539.3,
+      "avg_scored_l10": 119.6,
+      "avg_allowed_l10": 107.9
+    },
+    {
+      "code": "DET",
+      "elo": 1537.4,
+      "avg_scored_l10": 109.4,
+      "avg_allowed_l10": 112.2
+    },
+    {
+      "code": "POR",
+      "elo": 1520.8,
+      "avg_scored_l10": 105.6,
+      "avg_allowed_l10": 112.1
     },
     {
       "code": "OKC",
-      "elo": 1510.0,
-      "avg_scored_l10": 114.2,
-      "avg_allowed_l10": 113.0
+      "elo": 1519.9,
+      "avg_scored_l10": 113.9,
+      "avg_allowed_l10": 110.9
     },
     {
       "code": "DEN",
@@ -108,16 +96,28 @@
       "avg_allowed_l10": 115.1
     },
     {
-      "code": "NYK",
-      "elo": 1506.6,
-      "avg_scored_l10": 108.4,
-      "avg_allowed_l10": 112.6
+      "code": "ORL",
+      "elo": 1505.9,
+      "avg_scored_l10": 112.8,
+      "avg_allowed_l10": 106.6
     },
     {
-      "code": "PHI",
-      "elo": 1487.2,
-      "avg_scored_l10": 102.5,
-      "avg_allowed_l10": 110.1
+      "code": "CHI",
+      "elo": 1494.5,
+      "avg_scored_l10": 115.0,
+      "avg_allowed_l10": 113.6
+    },
+    {
+      "code": "PHX",
+      "elo": 1490.0,
+      "avg_scored_l10": 111.8,
+      "avg_allowed_l10": 112.3
+    },
+    {
+      "code": "NYK",
+      "elo": 1487.7,
+      "avg_scored_l10": 109.0,
+      "avg_allowed_l10": 112.1
     },
     {
       "code": "GSW",
@@ -126,52 +126,52 @@
       "avg_allowed_l10": 116.7
     },
     {
-      "code": "TOR",
-      "elo": 1468.1,
-      "avg_scored_l10": 109.7,
-      "avg_allowed_l10": 112.8
-    },
-    {
-      "code": "CHI",
-      "elo": 1458.5,
-      "avg_scored_l10": 113.0,
-      "avg_allowed_l10": 114.3
+      "code": "PHI",
+      "elo": 1471.0,
+      "avg_scored_l10": 101.1,
+      "avg_allowed_l10": 113.8
     },
     {
       "code": "CLE",
-      "elo": 1457.8,
-      "avg_scored_l10": 110.1,
-      "avg_allowed_l10": 116.3
+      "elo": 1470.9,
+      "avg_scored_l10": 111.9,
+      "avg_allowed_l10": 115.1
     },
     {
-      "code": "BKN",
-      "elo": 1452.3,
-      "avg_scored_l10": 110.4,
-      "avg_allowed_l10": 107.0
+      "code": "TOR",
+      "elo": 1454.2,
+      "avg_scored_l10": 108.7,
+      "avg_allowed_l10": 115.0
     },
     {
       "code": "CHA",
-      "elo": 1433.0,
-      "avg_scored_l10": 107.9,
-      "avg_allowed_l10": 103.8
+      "elo": 1453.1,
+      "avg_scored_l10": 109.3,
+      "avg_allowed_l10": 104.9
     },
     {
-      "code": "WAS",
-      "elo": 1404.1,
-      "avg_scored_l10": 107.1,
-      "avg_allowed_l10": 111.8
+      "code": "BKN",
+      "elo": 1448.5,
+      "avg_scored_l10": 109.3,
+      "avg_allowed_l10": 105.5
     },
     {
       "code": "UTA",
-      "elo": 1381.6,
-      "avg_scored_l10": 116.9,
-      "avg_allowed_l10": 121.1
+      "elo": 1400.5,
+      "avg_scored_l10": 118.4,
+      "avg_allowed_l10": 122.0
+    },
+    {
+      "code": "WAS",
+      "elo": 1391.1,
+      "avg_scored_l10": 108.0,
+      "avg_allowed_l10": 112.8
     },
     {
       "code": "NOP",
-      "elo": 1370.8,
-      "avg_scored_l10": 110.7,
-      "avg_allowed_l10": 114.4
+      "elo": 1361.0,
+      "avg_scored_l10": 109.2,
+      "avg_allowed_l10": 114.7
     },
     {
       "code": "LAC",
@@ -181,9 +181,9 @@
     },
     {
       "code": "MIL",
-      "elo": 1322.7,
-      "avg_scored_l10": 110.9,
-      "avg_allowed_l10": 122.4
+      "elo": 1318.8,
+      "avg_scored_l10": 107.3,
+      "avg_allowed_l10": 120.3
     },
     {
       "code": "SAC",
