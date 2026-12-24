@@ -96,11 +96,30 @@
         </label>
       </div>
 
+      <!-- 복기 로그 7일 미백업 알림 배지 -->
+      <div id="backup-reminder-banner" class="hidden card px-3 py-2 flex items-center justify-between gap-2 bg-amber-50 border-amber-200">
+        <div class="text-[11px] font-semibold text-amber-800 truncate" id="backup-reminder-text">
+          복기 로그 백업한 지 7일이 지났어요.
+        </div>
+        <button id="btn-quick-backup" type="button" class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white transition">
+          지금 CSV 백업
+        </button>
+      </div>
+
       <!-- 매치업 선택 카드 -->
       <div class="card p-4">
-        <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center justify-between mb-2">
           <h2 class="text-sm font-bold text-slate-800">매치업 선택</h2>
           <span class="text-[11px] text-slate-500">통계 + 주관 변수 결합</span>
+        </div>
+
+        <!-- 오늘/다가오는 경기 원탭 불러오기 -->
+        <div id="upcoming-games-wrap" class="mb-3 rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[10px] font-bold text-slate-700">다가오는 경기 원탭 선택</span>
+            <span id="upcoming-games-label" class="text-[10px] text-slate-400">2026.12.26 크리스마스 (기본)</span>
+          </div>
+          <div id="upcoming-games-list" class="flex gap-1.5 overflow-x-auto pb-1"></div>
         </div>
 
         <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
@@ -168,6 +187,14 @@
                 과적합 방지 상한 (최대 ±6.0점)
               </label>
               <button id="btn-reset-factors" type="button" class="text-[11px] font-semibold text-orange-600 hover:text-orange-700">변수 초기화</button>
+            </div>
+
+            <!-- 브리핑 수치 원탭 붙여넣기 / 복사 -->
+            <div class="mt-2 flex items-center gap-1.5">
+              <input id="slider-paste-input" type="text" placeholder="붙여넣기: 부상 -2.5, 케미 +0.5, 전술 0, 멘탈 0, 동기 +1, 환경 -0.5"
+                class="flex-1 min-w-0 h-8 px-2 rounded-lg border border-orange-200 bg-white text-[10.5px] text-slate-800 focus:outline-none focus:ring-1 focus:ring-orange-500">
+              <button id="btn-apply-slider-paste" type="button" class="shrink-0 h-8 px-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-[10.5px] font-bold transition">적용</button>
+              <button id="btn-copy-sliders" type="button" class="shrink-0 h-8 px-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 text-[10.5px] font-semibold transition">복사</button>
             </div>
 
             <div class="mt-3 space-y-2.5">
@@ -538,6 +565,10 @@
             <span>오차(Brier, 낮을수록 우수)</span>
             <span id="j-brier">통계 - · 종합 -</span>
           </div>
+          <div class="flex justify-between">
+            <span>마감 배당 대비(CLV)</span>
+            <span id="j-clv" class="font-semibold text-slate-700">-</span>
+          </div>
           <div id="j-verdict" class="text-[10px] text-orange-700 font-semibold pt-0.5">
             아직 확정된 복기 기록이 없습니다. 경기 분석 후 [+ 복기 로그 저장]을 눌러 보세요.
           </div>
@@ -875,13 +906,6 @@
         (fEnv !== 0 ? `<span class="text-orange-600 font-semibold">환경 ${fEnv >= 0 ? "+" : ""}${fEnv.toFixed(1)}</span>` : "") +
         (capped ? `<span class="text-rose-600 font-bold">상한캡 적용</span>` : "");
 
-      try {
-        localStorage.setItem("nba_proto_ultra_v1", JSON.stringify({
-          homeCode: state.homeCode, awayCode: state.awayCode,
-          bankroll, mlH, mlA, spreadLine, spH, spA, totalLine, overO, underO
-        }));
-      } catch (err) {}
-
       $("est-home-name").textContent = `${formatShortName(home)} 예상`;
       $("est-away-name").textContent = `${formatShortName(away)} 예상`;
       $("est-home-pts").textContent = estHomePts.toFixed(1);
@@ -897,6 +921,13 @@
       const totalLine = Number($("total-line").value) || 220;
       const overO = Number($("over-odds").value) || 1.01;
       const underO = Number($("under-odds").value) || 1.01;
+
+      try {
+        localStorage.setItem("nba_proto_ultra_v1", JSON.stringify({
+          homeCode: state.homeCode, awayCode: state.awayCode,
+          bankroll, mlH, mlA, spreadLine, spH, spA, totalLine, overO, underO
+        }));
+      } catch (err) {}
 
       $("payout-ml").textContent = `환급률 ${(calcPayout(mlH, mlA) * 100).toFixed(1)}%`;
       $("payout-spread").textContent = `환급률 ${(calcPayout(spH, spA) * 100).toFixed(1)}%`;
@@ -1425,6 +1456,8 @@
         ev: m.ev,
         stake: stakeAmount,
         overlayPts: snap.factors.overlay,
+        factors: snap.factors,
+        closingOdds: null,
         preNote: note,
         postNote: "",
         tags: [],
@@ -1435,6 +1468,7 @@
       const arr = loadJournal();
       arr.unshift(entry);
       saveJournal(arr);
+      updateBackupReminder();
       $("save-note-input").value = "";
       showToast("복기 로그에 저장했어요!");
       if (state.activeTab === "journal") renderJournal();
@@ -1467,6 +1501,19 @@
       } else {
         $("j-brier").textContent = "통계 - · 종합 -";
         $("j-verdict").textContent = "경기가 끝나면 적중/실패를 눌러 내 보정이 실제로 도움이 되는지 확인해 보세요.";
+      }
+
+      // CLV 집계 (마감 배당이 입력된 기록 대상)
+      const clvItems = arr.filter((r) => Number(r.closingOdds) > 1.0);
+      if (clvItems.length > 0) {
+        const clvs = clvItems.map((r) => (Number(r.odds) / Number(r.closingOdds) - 1) * 100);
+        const avgClv = clvs.reduce((a, b) => a + b, 0) / clvs.length;
+        const posPct = Math.round((clvs.filter((v) => v > 0).length / clvs.length) * 100);
+        $("j-clv").textContent = `평균 ${avgClv >= 0 ? "+" : ""}${avgClv.toFixed(1)}% · 양(+) ${posPct}% (${clvs.length}건)`;
+        $("j-clv").className = avgClv > 0 ? "font-bold text-emerald-600" : avgClv < 0 ? "font-bold text-rose-600" : "font-semibold text-slate-700";
+      } else {
+        $("j-clv").textContent = "마감 배당 입력 시 자동 계산";
+        $("j-clv").className = "text-slate-400";
       }
 
       // 요인별 통계 집계
@@ -1547,6 +1594,16 @@
               <div class="flex flex-wrap gap-1">${tagChips}</div>
             </div>
 
+            <div class="flex items-center gap-2 text-[11px]">
+              <label class="text-slate-500 shrink-0">마감 배당</label>
+              <input type="number" step="0.01" min="1.01" data-action="closing-odds" data-id="${escapeHtml(r.id)}"
+                value="${Number(r.closingOdds) > 1 ? escapeHtml(r.closingOdds) : ""}" placeholder="예: 1.65"
+                class="w-20 h-7 px-2 rounded-lg border border-slate-200 bg-slate-50 text-[11px] tabular-nums focus:outline-none focus:ring-1 focus:ring-orange-500">
+              <span class="tabular-nums font-bold ${Number(r.closingOdds) > 1 ? ((Number(r.odds) / Number(r.closingOdds) - 1) >= 0 ? "text-emerald-600" : "text-rose-600") : "text-slate-400"}">
+                ${Number(r.closingOdds) > 1 ? `CLV ${((Number(r.odds) / Number(r.closingOdds) - 1) * 100) >= 0 ? "+" : ""}${(((Number(r.odds) / Number(r.closingOdds) - 1) * 100)).toFixed(1)}%` : "CLV -"}
+              </span>
+            </div>
+
             <input type="text" data-action="post-note" data-id="${escapeHtml(r.id)}" value="${escapeHtml(r.postNote || "")}" placeholder="복기 메모 (예: 4쿼터 에이스 파울트러블, 리바운드 열세)"
               class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] focus:outline-none focus:ring-1 focus:ring-orange-500">
           </div>
@@ -1560,9 +1617,13 @@
         showToast("내보낼 복기 기록이 없습니다.");
         return;
       }
-      const cols = ["id", "date", "match", "market", "odds", "statProb", "adjProb", "ev", "stake", "overlayPts", "status", "pnl", "tags", "preNote", "postNote"];
+      const cols = ["id", "date", "match", "market", "odds", "closingOdds", "statProb", "adjProb", "ev", "stake", "overlayPts", "factorsJson", "status", "pnl", "tags", "preNote", "postNote"];
       const escCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-      const lines = [cols.join(",")].concat(arr.map((r) => cols.map((c) => c === "tags" ? escCsv((r.tags || []).join("|")) : escCsv(r[c])).join(",")));
+      const lines = [cols.join(",")].concat(arr.map((r) => cols.map((c) => {
+        if (c === "tags") return escCsv((r.tags || []).join("|"));
+        if (c === "factorsJson") return escCsv(r.factors ? JSON.stringify(r.factors) : "");
+        return escCsv(r[c]);
+      }).join(",")));
       const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1572,6 +1633,8 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      try { localStorage.setItem(LAST_BACKUP_KEY, String(Date.now())); } catch (e) {}
+      updateBackupReminder();
       showToast("복기 로그 CSV로 백업했어요!");
     }
 
@@ -1601,11 +1664,13 @@
           match: o.match,
           market: o.market,
           odds: Number(o.odds) || 1.72,
+          closingOdds: Number(o.closingOdds) > 1 ? Number(o.closingOdds) : null,
           statProb: Number(o.statProb) || 0.5,
           adjProb: Number(o.adjProb) || 0.5,
           ev: Number(o.ev) || 0,
           stake: Number(o.stake) || 10000,
           overlayPts: Number(o.overlayPts) || 0,
+          factors: (() => { try { return o.factorsJson ? JSON.parse(o.factorsJson) : null; } catch (e) { return null; } })(),
           status: o.status || "PENDING",
           pnl: Number(o.pnl) || 0,
           tags: o.tags ? o.tags.split("|").filter(Boolean) : [],
@@ -1995,13 +2060,20 @@
     });
 
     $("j-list").addEventListener("change", (e) => {
-      const el = e.target.closest("[data-action='post-note']");
+      const el = e.target.closest("[data-action='post-note'], [data-action='closing-odds']");
       if (!el) return;
       const arr = loadJournal();
       const item = arr.find((r) => r.id === el.dataset.id);
       if (!item) return;
-      item.postNote = el.value;
-      saveJournal(arr);
+      if (el.dataset.action === "post-note") {
+        item.postNote = el.value;
+        saveJournal(arr);
+      } else if (el.dataset.action === "closing-odds") {
+        const v = Number(el.value);
+        item.closingOdds = v > 1 ? Number(v.toFixed(2)) : null;
+        saveJournal(arr);
+        renderJournal();
+      }
     });
 
 
@@ -2043,6 +2115,10 @@
       $("sync-status-text").className = "text-[11px] font-bold text-emerald-700 truncate";
       $("sync-status-sub").textContent = `${updatedCount}개 팀 Elo·L10 득실 · 홈 +${HOME_ADV.toFixed(1)} · B2B -${B2B_PENALTY.toFixed(1)}`;
 
+      if (Array.isArray(payload.upcoming_games) && payload.upcoming_games.length > 0) {
+        renderUpcomingGames(payload.upcoming_games, `GitHub 일정 (${dateText})`);
+      }
+
       if (persist) {
         try {
           localStorage.setItem(RATINGS_SYNC_KEY, JSON.stringify(payload));
@@ -2079,9 +2155,171 @@
       if (savedRatings) applyRatingsPayload(savedRatings, false);
     } catch (err) {}
 
+    // ========== 1) 다가오는 경기 원탭 불러오기 ==========
+    const DEFAULT_UPCOMING_GAMES = [
+      { time_kst: "12/26 02:00", home_code: "NYK", away_code: "SAS", home_b2b: false, away_b2b: false, note: "크리스마스" },
+      { time_kst: "12/26 04:30", home_code: "BOS", away_code: "MIA", home_b2b: false, away_b2b: false, note: "크리스마스" },
+      { time_kst: "12/26 07:00", home_code: "LAL", away_code: "PHI", home_b2b: false, away_b2b: false, note: "돈치치 체크" },
+      { time_kst: "12/26 10:00", home_code: "MIN", away_code: "OKC", home_b2b: false, away_b2b: false, note: "서부 빅매치" },
+      { time_kst: "12/26 12:30", home_code: "GSW", away_code: "DEN", home_b2b: false, away_b2b: false, note: "크리스마스" }
+    ];
+    let currentUpcomingGames = DEFAULT_UPCOMING_GAMES.slice();
+
+    function renderUpcomingGames(games, labelText) {
+      const listEl = $("upcoming-games-list");
+      const labelEl = $("upcoming-games-label");
+      if (!listEl) return;
+      if (labelText && labelEl) labelEl.textContent = labelText;
+      if (!Array.isArray(games) || games.length === 0) {
+        listEl.innerHTML = '<div class="text-[10.5px] text-slate-400 py-1">오늘 예정된 경기가 없습니다.</div>';
+        return;
+      }
+      currentUpcomingGames = games;
+      listEl.innerHTML = games.map((g, idx) => {
+        const b2bTag = (g.home_b2b || g.away_b2b)
+          ? `<span class="text-[9px] font-bold px-1 rounded bg-rose-100 text-rose-700">B2B</span>`
+          : (g.home_3in4 || g.away_3in4)
+            ? `<span class="text-[9px] font-bold px-1 rounded bg-amber-100 text-amber-700">3in4</span>`
+            : "";
+        return `
+          <button type="button" data-ug-idx="${idx}"
+            class="shrink-0 text-left px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-orange-400 hover:bg-orange-50/40 transition min-w-[116px]">
+            <div class="flex items-center justify-between gap-1 text-[9.5px] text-slate-500">
+              <span>${escapeHtml(g.time_kst || "")}</span>
+              ${b2bTag}
+            </div>
+            <div class="text-[11px] font-extrabold text-slate-900 mt-0.5 tabular-nums">${escapeHtml(g.away_code)} @ ${escapeHtml(g.home_code)}</div>
+            ${g.note ? `<div class="text-[9.5px] text-orange-600 truncate">${escapeHtml(g.note)}</div>` : ""}
+          </button>
+        `;
+      }).join("");
+    }
+
+    $("upcoming-games-list").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-ug-idx]");
+      if (!btn) return;
+      const g = currentUpcomingGames[Number(btn.dataset.ugIdx)];
+      if (!g) return;
+      if (!TEAMS.some((t) => t.code === g.home_code) || !TEAMS.some((t) => t.code === g.away_code)) {
+        showToast("팀 코드를 찾지 못했어요.");
+        return;
+      }
+      state.homeCode = g.home_code;
+      state.awayCode = g.away_code;
+      $("select-home").value = g.home_code;
+      $("select-away").value = g.away_code;
+      $("home-b2b").checked = Boolean(g.home_b2b);
+      $("away-b2b").checked = Boolean(g.away_b2b);
+      renderMatchup();
+      showToast(`${g.away_code} @ ${g.home_code} 매치업을 불러왔어요!`);
+    });
+
+    // ========== 2) 브리핑 수치 원탭 붙여넣기 / 복사 ==========
+    const SLIDER_DEFS = [
+      { id: "f-injury", keys: ["부상", "로테이션", "injury", "inj"], label: "부상" },
+      { id: "f-chemistry", keys: ["케미", "조직력", "chemistry", "chem"], label: "케미" },
+      { id: "f-tactics", keys: ["전술", "상성", "감독", "tactics", "tact"], label: "전술" },
+      { id: "f-mental", keys: ["멘탈", "집중", "mental", "men"], label: "멘탈" },
+      { id: "f-motivation", keys: ["동기", "순위", "motivation", "mot"], label: "동기" },
+      { id: "f-env", keys: ["환경", "피로", "고지대", "원정피로", "env"], label: "환경" },
+      { id: "f-pace", keys: ["템포", "총득점", "오버언더", "페이스", "pace", "ou"], label: "템포" }
+    ];
+
+    function setSliderClamped(id, rawVal) {
+      const el = $(id);
+      if (!el || !Number.isFinite(rawVal)) return false;
+      const min = Number(el.min), max = Number(el.max), step = Number(el.step) || 0.5;
+      const clamped = clamp(rawVal, min, max);
+      const snapped = Math.round(clamped / step) * step;
+      el.value = String(Number(snapped.toFixed(2)));
+      return true;
+    }
+
+    function applySliderPasteText(rawText) {
+      const txt = String(rawText || "").replace(/−|–|—/g, "-").trim();
+      if (!txt) {
+        showToast("붙여넣을 슬라이더 수치를 입력해 주세요.");
+        return;
+      }
+      let updated = 0;
+      SLIDER_DEFS.forEach((def) => {
+        for (const k of def.keys) {
+          const re = new RegExp(k + "[^0-9\-+]*([+\-]?\d+(?:\.\d+)?)", "i");
+          const m = txt.match(re);
+          if (m) {
+            if (setSliderClamped(def.id, Number(m[1]))) updated++;
+            break;
+          }
+        }
+      });
+
+      if (updated === 0) {
+        const nums = txt.match(/[+\-]?\d+(?:\.\d+)?/g) || [];
+        if (nums.length >= 6) {
+          for (let i = 0; i < Math.min(nums.length, SLIDER_DEFS.length); i++) {
+            if (setSliderClamped(SLIDER_DEFS[i].id, Number(nums[i]))) updated++;
+          }
+        }
+      }
+
+      if (updated === 0) {
+        showToast("수치를 인식하지 못했어요. 예: 부상 -2.5, 케미 +0.5");
+        return;
+      }
+      $("scouting-panel").open = true;
+      renderMatchup();
+      showToast(`${updated}개 슬라이더를 자동 반영했어요!`);
+    }
+
+    $("btn-apply-slider-paste").addEventListener("click", () => {
+      applySliderPasteText($("slider-paste-input").value);
+    });
+
+    $("btn-copy-sliders").addEventListener("click", () => {
+      const parts = SLIDER_DEFS.slice(0, 6).map((d) => {
+        const v = Number($(d.id).value) || 0;
+        return `${d.label} ${v >= 0 ? "+" : ""}${v.toFixed(v % 0.5 === 0 ? 1 : 2)}`;
+      });
+      const out = parts.join(", ");
+      $("slider-paste-input").value = out;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(out).then(() => showToast("현재 슬라이더 값을 복사했어요!")).catch(() => showToast("입력칸에 복사해 두었어요."));
+      } else {
+        showToast("입력칸에 복사해 두었어요.");
+      }
+    });
+
+    // ========== 3) 복기 로그 7일 미백업 알림 ==========
+    const LAST_BACKUP_KEY = "nba_proto_last_backup_v1";
+
+    function updateBackupReminder() {
+      const banner = $("backup-reminder-banner");
+      const textEl = $("backup-reminder-text");
+      if (!banner || !textEl) return;
+      const arr = loadJournal();
+      if (!arr.length) {
+        banner.classList.add("hidden");
+        return;
+      }
+      const last = Number(localStorage.getItem(LAST_BACKUP_KEY) || 0);
+      const days = last > 0 ? Math.floor((Date.now() - last) / 86400000) : 999;
+      if (days >= 7) {
+        textEl.textContent = last > 0
+          ? `복기 로그 ${arr.length}건 · 마지막 백업 ${days}일 경과`
+          : `복기 로그 ${arr.length}건이 아직 백업되지 않았어요.`;
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
+    $("btn-quick-backup").addEventListener("click", exportJournalCsv);
+
     // 초기 렌더링
     populateSelects();
+    renderUpcomingGames(DEFAULT_UPCOMING_GAMES, "2026.12.26 크리스마스 (기본)");
     renderMatchup();
+    updateBackupReminder();
   
     // GitHub Pages 환경에서 data/team_ratings.json 자동 동기화
     (function autoSyncFromGitHubPages() {
