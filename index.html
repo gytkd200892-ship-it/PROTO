@@ -623,13 +623,13 @@
           <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
             <div class="text-[10px] font-semibold text-slate-500 mb-1.5">조합 폴더 수</div>
             <div class="flex items-center gap-2 h-8 text-xs font-semibold text-slate-700">
-              <label class="flex items-center gap-1 cursor-pointer">
+              <label class="flex items-center gap-1 cursor-pointer whitespace-nowrap">
                 <input id="combo-len-2" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">2폴더
               </label>
-              <label class="flex items-center gap-1 cursor-pointer">
+              <label class="flex items-center gap-1 cursor-pointer whitespace-nowrap">
                 <input id="combo-len-3" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">3폴더
               </label>
-              <label class="flex items-center gap-1 cursor-pointer">
+              <label class="flex items-center gap-1 cursor-pointer whitespace-nowrap">
                 <input id="combo-len-4" type="checkbox" class="w-3.5 h-3.5 accent-orange-600 rounded">4폴더
               </label>
             </div>
@@ -1828,7 +1828,7 @@
     }
 
     function saveComboToJournal(combo) {
-      const bankroll = Math.max(1000, Number($("bankroll").value) || 100000);
+      const bankroll = Math.max(1000, Number($("input-bankroll").value) || 100000);
       const k = calcKelly(combo.prob, combo.odds);
       const stakeAmount = k > 0 ? Math.round(bankroll * k) : 10000;
       const summary = combo.legs.map((l) => `${l.match}(${l.market.replace(" · ", " ")})`).join(" + ");
@@ -1896,7 +1896,7 @@
       const evOnly = $("combo-ev-only").checked;
       const minProb = Number($("combo-min-prob").value) || 0;
       const sortMode = $("combo-sort").value || "balance";
-      const bankroll = Math.max(1000, Number($("bankroll").value) || 100000);
+      const bankroll = Math.max(1000, Number($("input-bankroll").value) || 100000);
       const lens = [];
       if ($("combo-len-2").checked) lens.push(2);
       if ($("combo-len-3").checked) lens.push(3);
