@@ -1,27 +1,27 @@
 {
-  "updated_at_utc": "2026-12-25T04:44:09Z",
-  "games_count": 453,
+  "updated_at_utc": "2026-12-26T04:36:19Z",
+  "games_count": 457,
   "best_params": {
     "elo_k": 24.0,
     "home_adv": 50.0,
     "b2b_penalty": 50.0
   },
   "validation": {
-    "brier_score": 0.2248,
-    "ml_accuracy": 0.6327
+    "brier_score": 0.2257,
+    "ml_accuracy": 0.6313
   },
   "teams": [
     {
       "code": "BOS",
-      "elo": 1673.2,
-      "avg_scored_l10": 116.4,
-      "avg_allowed_l10": 105.3
+      "elo": 1689.5,
+      "avg_scored_l10": 119.0,
+      "avg_allowed_l10": 103.9
     },
     {
       "code": "SAS",
-      "elo": 1666.3,
-      "avg_scored_l10": 108.4,
-      "avg_allowed_l10": 101.9
+      "elo": 1669.7,
+      "avg_scored_l10": 104.8,
+      "avg_allowed_l10": 98.8
     },
     {
       "code": "HOU",
@@ -30,16 +30,16 @@
       "avg_allowed_l10": 109.0
     },
     {
-      "code": "LAL",
-      "elo": 1617.1,
-      "avg_scored_l10": 116.6,
-      "avg_allowed_l10": 114.9
+      "code": "MIN",
+      "elo": 1591.0,
+      "avg_scored_l10": 114.3,
+      "avg_allowed_l10": 115.0
     },
     {
-      "code": "MIN",
-      "elo": 1603.5,
-      "avg_scored_l10": 114.9,
-      "avg_allowed_l10": 114.0
+      "code": "LAL",
+      "elo": 1589.7,
+      "avg_scored_l10": 116.5,
+      "avg_allowed_l10": 116.5
     },
     {
       "code": "MEM",
@@ -58,12 +58,6 @@
       "elo": 1560.6,
       "avg_scored_l10": 111.0,
       "avg_allowed_l10": 110.7
-    },
-    {
-      "code": "MIA",
-      "elo": 1540.6,
-      "avg_scored_l10": 118.3,
-      "avg_allowed_l10": 115.7
     },
     {
       "code": "IND",
@@ -85,9 +79,15 @@
     },
     {
       "code": "OKC",
-      "elo": 1519.5,
-      "avg_scored_l10": 113.9,
-      "avg_allowed_l10": 110.9
+      "elo": 1532.0,
+      "avg_scored_l10": 114.4,
+      "avg_allowed_l10": 111.5
+    },
+    {
+      "code": "MIA",
+      "elo": 1524.3,
+      "avg_scored_l10": 114.3,
+      "avg_allowed_l10": 116.7
     },
     {
       "code": "POR",
@@ -100,6 +100,12 @@
       "elo": 1505.3,
       "avg_scored_l10": 112.8,
       "avg_allowed_l10": 106.6
+    },
+    {
+      "code": "PHI",
+      "elo": 1499.5,
+      "avg_scored_l10": 104.4,
+      "avg_allowed_l10": 111.1
     },
     {
       "code": "CHI",
@@ -115,21 +121,15 @@
     },
     {
       "code": "NYK",
-      "elo": 1487.5,
-      "avg_scored_l10": 109.0,
-      "avg_allowed_l10": 112.1
+      "elo": 1484.1,
+      "avg_scored_l10": 106.4,
+      "avg_allowed_l10": 109.1
     },
     {
       "code": "GSW",
       "elo": 1473.4,
       "avg_scored_l10": 117.8,
       "avg_allowed_l10": 117.8
-    },
-    {
-      "code": "PHI",
-      "elo": 1472.0,
-      "avg_scored_l10": 101.1,
-      "avg_allowed_l10": 113.8
     },
     {
       "code": "CLE",
