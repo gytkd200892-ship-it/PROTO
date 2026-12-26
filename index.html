@@ -2244,7 +2244,7 @@
       let updated = 0;
       SLIDER_DEFS.forEach((def) => {
         for (const k of def.keys) {
-          const re = new RegExp(k + "[^0-9\-+]*([+\-]?\d+(?:\.\d+)?)", "i");
+          const re = new RegExp(k + "[^0-9\\-+]*([+\\-]?\\d+(?:\\.\\d+)?)", "i");
           const m = txt.match(re);
           if (m) {
             if (setSliderClamped(def.id, Number(m[1]))) updated++;
