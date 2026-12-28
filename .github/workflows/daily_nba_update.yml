@@ -17,8 +17,10 @@ jobs:
         uses: actions/checkout@v4
 
       - name: zip 압축 자동 해제
-        run: ㅣ 
+        run: |
           unzip -o "nba_proto_automation (1).zip" -d extracted
+
+          
 
           cp -f extracted/auto_pipeline.py extracted/nba_proto_model.py extracted/nba_data_collector.py .
 
