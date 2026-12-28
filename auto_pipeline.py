@@ -139,6 +139,22 @@ def evaluate_params(games_df: pd.DataFrame, elo_k: float, home_adv: float, b2b_p
 
 
 
+ESPN_NBA_ABBR_MAP = {
+    "GS": "GSW",
+    "NO": "NOP",
+    "NY": "NYK",
+    "SA": "SAS",
+    "UTAH": "UTA",
+    "WSH": "WAS",
+    "PHO": "PHX",
+}
+
+
+def normalize_nba_code(raw: str) -> str:
+    code = str(raw or "").strip().upper()
+    return ESPN_NBA_ABBR_MAP.get(code, code)
+
+
 def compute_team_recent_dates(games_df: pd.DataFrame) -> Dict[str, List[datetime.date]]:
     """팀별 최근 경기 날짜 리스트(오름차순)를 반환합니다."""
     recent: Dict[str, List] = {}
@@ -149,11 +165,83 @@ def compute_team_recent_dates(games_df: pd.DataFrame) -> Dict[str, List[datetime
     for _, row in g.iterrows():
         d = row["date_obj"]
         for col in ("home_team", "away_team"):
-            code = str(row[col]).strip()
+            code = normalize_nba_code(row[col])
             recent.setdefault(code, []).append(d)
     for code in recent:
         recent[code] = sorted(set(recent[code]))
     return recent
+
+
+def compute_team_splits(games_df: pd.DataFrame) -> Dict[str, Dict[str, object]]:
+    """경기 로그에서 팀별 실제 전적(W-L), L10, 홈/원정 스플릿, 시즌 평균 득실점을 계산합니다."""
+    stats: Dict[str, Dict[str, object]] = {}
+    if games_df is None or games_df.empty:
+        return stats
+
+    df = games_df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    df = df.sort_values("date").reset_index(drop=True)
+
+    def ensure_team(code: str) -> Dict[str, object]:
+        if code not in stats:
+            stats[code] = {
+                "w": 0, "l": 0,
+                "hw": 0, "hl": 0,
+                "aw": 0, "al": 0,
+                "scored": 0.0, "allowed": 0.0,
+                "results": [],  # 1=승, 0=패 (시간순)
+            }
+        return stats[code]
+
+    for _, row in df.iterrows():
+        h = normalize_nba_code(row["home_team"])
+        a = normalize_nba_code(row["away_team"])
+        hp = float(row["home_pts"])
+        ap = float(row["away_pts"])
+
+        hs = ensure_team(h)
+        as_ = ensure_team(a)
+
+        hs["scored"] += hp
+        hs["allowed"] += ap
+        as_["scored"] += ap
+        as_["allowed"] += hp
+
+        if hp > ap:
+            hs["w"] += 1
+            hs["hw"] += 1
+            hs["results"].append(1)
+            as_["l"] += 1
+            as_["al"] += 1
+            as_["results"].append(0)
+        else:
+            hs["l"] += 1
+            hs["hl"] += 1
+            hs["results"].append(0)
+            as_["w"] += 1
+            as_["aw"] += 1
+            as_["results"].append(1)
+
+    out: Dict[str, Dict[str, object]] = {}
+    for code, s in stats.items():
+        gp = int(s["w"]) + int(s["l"])
+        l10 = s["results"][-10:]
+        l10w = int(sum(l10))
+        l10l = int(len(l10) - l10w)
+        out[code] = {
+            "games_played": gp,
+            "w": int(s["w"]),
+            "l": int(s["l"]),
+            "hw": int(s["hw"]),
+            "hl": int(s["hl"]),
+            "aw": int(s["aw"]),
+            "al": int(s["al"]),
+            "l10w": l10w,
+            "l10l": l10l,
+            "ppg": round(float(s["scored"]) / gp, 1) if gp > 0 else 112.0,
+            "oppg": round(float(s["allowed"]) / gp, 1) if gp > 0 else 112.0,
+        }
+    return out
 
 
 def calc_rest_flags(team_dates: List, game_date) -> Dict[str, object]:
@@ -171,73 +259,168 @@ def calc_rest_flags(team_dates: List, game_date) -> Dict[str, object]:
     }
 
 
-def fetch_upcoming_games(games_df: pd.DataFrame, timeout: int = 12) -> List[Dict[str, object]]:
-    """NBA 공식 라이브 스코어보드 JSON에서 오늘/다가오는 경기와 B2B 여부를 가져옵니다."""
+def _build_upcoming_entry(
+    home_code: str,
+    away_code: str,
+    dt_utc: datetime | None,
+    gdate_et,
+    team_dates: Dict[str, List],
+    extra_note: str = "",
+) -> Dict[str, object]:
+    kst = timezone(timedelta(hours=9))
+    time_kst = dt_utc.astimezone(kst).strftime("%m/%d %H:%M") if dt_utc else ""
+    hf = calc_rest_flags(team_dates.get(home_code, []), gdate_et)
+    af = calc_rest_flags(team_dates.get(away_code, []), gdate_et)
+    note_parts = []
+    if hf["b2b"]:
+        note_parts.append(f"{home_code} B2B")
+    if af["b2b"]:
+        note_parts.append(f"{away_code} B2B")
+    if not note_parts and (hf["is_3in4"] or af["is_3in4"]):
+        note_parts.append("3in4 일정")
+    if extra_note:
+        note_parts.append(extra_note)
+    return {
+        "time_kst": time_kst,
+        "home_code": home_code,
+        "away_code": away_code,
+        "home_rest_days": hf["rest_days"],
+        "away_rest_days": af["rest_days"],
+        "home_b2b": hf["b2b"],
+        "away_b2b": af["b2b"],
+        "home_3in4": hf["is_3in4"],
+        "away_3in4": af["is_3in4"],
+        "note": " · ".join(note_parts),
+        "_sort_ts": dt_utc.timestamp() if dt_utc else 0.0,
+        "_gdate_et": str(gdate_et),
+    }
+
+
+def _fetch_espn_nba_day(date_yyyymmdd: str, team_dates: Dict[str, List], timeout: int = 12) -> List[Dict[str, object]]:
+    """ESPN NBA 단일 날짜(YYYYMMDD) 스코어보드에서 예정/진행 중 경기를 조회합니다."""
+    url = f"https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates={date_yyyymmdd}"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    events = data.get("events", []) or []
+    entries: List[Dict[str, object]] = []
+    for ev in events:
+        status_type = ev.get("status", {}).get("type", {}) or {}
+        if status_type.get("completed") or status_type.get("name") == "STATUS_FINAL":
+            continue
+        comps = ev.get("competitions", []) or []
+        if not comps:
+            continue
+        competitors = comps[0].get("competitors", []) or []
+        home_c = next((c for c in competitors if c.get("homeAway") == "home"), None)
+        away_c = next((c for c in competitors if c.get("homeAway") == "away"), None)
+        if not home_c or not away_c:
+            continue
+        home_code = normalize_nba_code(home_c.get("team", {}).get("abbreviation", ""))
+        away_code = normalize_nba_code(away_c.get("team", {}).get("abbreviation", ""))
+        if not home_code or not away_code:
+            continue
+
+        dt_utc = None
+        gdate_et = datetime.strptime(date_yyyymmdd, "%Y%m%d").date()
+        ev_date = ev.get("date", "")
+        if ev_date:
+            try:
+                dt_utc = datetime.fromisoformat(ev_date.replace("Z", "+00:00"))
+                gdate_et = (dt_utc - timedelta(hours=5)).date()
+            except Exception:
+                pass
+
+        extra_note = ""
+        odds_list = comps[0].get("odds", []) or []
+        if odds_list and isinstance(odds_list[0], dict):
+            details = str(odds_list[0].get("details", "") or "").strip()
+            if details:
+                extra_note = details
+
+        entries.append(_build_upcoming_entry(home_code, away_code, dt_utc, gdate_et, team_dates, extra_note))
+    return entries
+
+
+def _fetch_nba_cdn_today(team_dates: Dict[str, List], timeout: int = 12) -> List[Dict[str, object]]:
+    """NBA 공식 라이브 스코어보드 JSON에서 미종료/예정 경기를 조회합니다."""
     url = "https://cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    scoreboard = data.get("scoreboard", {}) or {}
+    game_date_str = scoreboard.get("gameDate", "")
+    raw_games = scoreboard.get("games", []) or []
+    entries: List[Dict[str, object]] = []
+    for g in raw_games:
+        # gameStatus: 1=예정, 2=진행중, 3=종료
+        if g.get("gameStatus") == 3:
+            continue
+        home_code = normalize_nba_code(g.get("homeTeam", {}).get("teamTricode", ""))
+        away_code = normalize_nba_code(g.get("awayTeam", {}).get("teamTricode", ""))
+        if not home_code or not away_code:
+            continue
+        gt_utc = g.get("gameTimeUTC", "")
+        dt_utc = None
+        gdate_et = None
+        if gt_utc:
+            try:
+                dt_utc = datetime.fromisoformat(gt_utc.replace("Z", "+00:00"))
+                gdate_et = (dt_utc - timedelta(hours=5)).date()
+            except Exception:
+                pass
+        if gdate_et is None and game_date_str:
+            try:
+                gdate_et = datetime.strptime(game_date_str, "%Y-%m-%d").date()
+            except Exception:
+                gdate_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+        if gdate_et is None:
+            gdate_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+
+        entries.append(_build_upcoming_entry(home_code, away_code, dt_utc, gdate_et, team_dates))
+    return entries
+
+
+def fetch_upcoming_games(games_df: pd.DataFrame, timeout: int = 12) -> List[Dict[str, object]]:
+    """NBA CDN과 ESPN 단일 날짜(오늘/내일 ET) 스코어보드를 결합해 다가오는 경기를 안정적으로 가져옵니다."""
     team_dates = compute_team_recent_dates(games_df)
+    now_et = (datetime.now(timezone.utc) - timedelta(hours=5)).date()
+    dedup: Dict[Tuple[str, str, str], Dict[str, object]] = {}
+
+    # 1) NBA CDN 시도
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        scoreboard = data.get("scoreboard", {})
-        game_date_str = scoreboard.get("gameDate", "")
-        raw_games = scoreboard.get("games", []) or []
-        out: List[Dict[str, object]] = []
-        kst = timezone(timedelta(hours=9))
-        for g in raw_games:
-            home_code = str(g.get("homeTeam", {}).get("teamTricode", "")).strip()
-            away_code = str(g.get("awayTeam", {}).get("teamTricode", "")).strip()
-            if not home_code or not away_code:
-                continue
-            gt_utc = g.get("gameTimeUTC", "")
-            time_kst = ""
-            gdate_et = None
-            if gt_utc:
-                try:
-                    dt_utc = datetime.fromisoformat(gt_utc.replace("Z", "+00:00"))
-                    dt_kst = dt_utc.astimezone(kst)
-                    time_kst = dt_kst.strftime("%m/%d %H:%M")
-                    gdate_et = (dt_utc - timedelta(hours=5)).date()
-                except Exception:
-                    pass
-            if gdate_et is None and game_date_str:
-                try:
-                    gdate_et = datetime.strptime(game_date_str, "%Y-%m-%d").date()
-                except Exception:
-                    gdate_et = datetime.now(timezone.utc).date()
-            if gdate_et is None:
-                gdate_et = datetime.now(timezone.utc).date()
-
-            hf = calc_rest_flags(team_dates.get(home_code, []), gdate_et)
-            af = calc_rest_flags(team_dates.get(away_code, []), gdate_et)
-            note_parts = []
-            if hf["b2b"]:
-                note_parts.append(f"{home_code} B2B")
-            if af["b2b"]:
-                note_parts.append(f"{away_code} B2B")
-            if not note_parts and (hf["is_3in4"] or af["is_3in4"]):
-                note_parts.append("3in4 일정")
-
-            out.append({
-                "time_kst": time_kst,
-                "home_code": home_code,
-                "away_code": away_code,
-                "home_rest_days": hf["rest_days"],
-                "away_rest_days": af["rest_days"],
-                "home_b2b": hf["b2b"],
-                "away_b2b": af["b2b"],
-                "home_3in4": hf["is_3in4"],
-                "away_3in4": af["is_3in4"],
-                "note": " · ".join(note_parts),
-            })
-        return out
+        for item in _fetch_nba_cdn_today(team_dates, timeout=timeout):
+            key = (item["_gdate_et"], item["home_code"], item["away_code"])
+            dedup[key] = item
     except Exception as exc:
-        print(f"      -> 오늘 일정 조회 생략(비치명적): {exc}")
-        return []
+        print(f"      -> NBA CDN 일정 조회 생략: {exc}")
+
+    # 2) ESPN 단일 날짜(오늘/내일/모레 ET) 보강 (HTTP 400 방지를 위해 range 금지)
+    for offset in (0, 1, 2):
+        d_str = (now_et + timedelta(days=offset)).strftime("%Y%m%d")
+        try:
+            for item in _fetch_espn_nba_day(d_str, team_dates, timeout=timeout):
+                key = (item["_gdate_et"], item["home_code"], item["away_code"])
+                # ESPN은 배당 details(note)가 있을 수 있으므로 기존 항목보다 우선하거나 보강
+                if key not in dedup or (not dedup[key].get("note") and item.get("note")):
+                    dedup[key] = item
+        except Exception as exc:
+            print(f"      -> ESPN 일정 조회 생략({d_str}): {exc}")
+        # 오늘/내일 기준 충분한 예정 경기가 확보되면 모레는 생략
+        if offset == 1 and len(dedup) >= 3:
+            break
+
+    items = sorted(dedup.values(), key=lambda x: (x["_sort_ts"], x["home_code"]))
+    cleaned: List[Dict[str, object]] = []
+    for it in items[:16]:
+        cleaned.append({k: v for k, v in it.items() if not k.startswith("_")})
+    return cleaned
 
 
 def tune_and_export_ratings(games_df: pd.DataFrame, fetch_schedule: bool = True) -> Dict[str, object]:
-    """최근 성적을 바탕으로 최적 하이퍼파라미터를 자동 탐색하고 최신 팀 레이팅을 저장합니다."""
+    """최근 성적을 바탕으로 최적 하이퍼파라미터를 자동 탐색하고 최신 팀 레이팅/전적 스플릿을 저장합니다."""
     grid_k = [16.0, 20.0, 24.0]
     grid_home = [50.0, 65.0, 80.0]
     grid_b2b = [20.0, 35.0, 50.0]
@@ -268,13 +451,27 @@ def tune_and_export_ratings(games_df: pd.DataFrame, fetch_schedule: bool = True)
             row.get("away_rest_days", None),
         )
 
+    splits = compute_team_splits(df)
     teams_out = []
     for code, st in sorted(model.teams.items(), key=lambda x: x[1].elo, reverse=True):
+        sp = splits.get(normalize_nba_code(code), {})
         teams_out.append({
-            "code": code,
+            "code": normalize_nba_code(code),
             "elo": round(st.elo, 1),
+            "srs": round((st.elo - 1500.0) / 28.0, 2),
             "avg_scored_l10": round(st.avg_scored(10), 1),
             "avg_allowed_l10": round(st.avg_allowed(10), 1),
+            "games_played": sp.get("games_played", 0),
+            "w": sp.get("w", 0),
+            "l": sp.get("l", 0),
+            "hw": sp.get("hw", 0),
+            "hl": sp.get("hl", 0),
+            "aw": sp.get("aw", 0),
+            "al": sp.get("al", 0),
+            "l10w": sp.get("l10w", 0),
+            "l10l": sp.get("l10l", 0),
+            "ppg": sp.get("ppg", round(st.avg_scored(10), 1)),
+            "oppg": sp.get("oppg", round(st.avg_allowed(10), 1)),
         })
 
     payload = {

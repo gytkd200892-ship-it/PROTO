@@ -2201,21 +2201,49 @@
     // ========== GitHub team_ratings.json 동기화 ==========
     const RATINGS_SYNC_KEY = "nba_proto_ratings_sync_v1";
 
+    let hasLiveUpcomingGames = false;
+    let currentUpcomingGames = [];
+
     function applyRatingsPayload(payload, persist = true) {
       if (!payload || !Array.isArray(payload.teams) || payload.teams.length === 0) {
         return false;
       }
       let updatedCount = 0;
+      let hasSplits = false;
       payload.teams.forEach((rt) => {
         const team = TEAMS.find((t) => t.code === rt.code);
         if (!team) return;
-        if (typeof rt.elo === "number" && !isNaN(rt.elo)) {
+        if (typeof rt.srs === "number" && !isNaN(rt.srs)) {
+          team.srs = Number(rt.srs.toFixed(2));
+        } else if (typeof rt.elo === "number" && !isNaN(rt.elo)) {
           team.srs = Number(((rt.elo - 1500) / 28.0).toFixed(2));
         }
-        if (typeof rt.avg_scored_l10 === "number" && !isNaN(rt.avg_scored_l10)) {
+        // 실제 시즌 전적·L10·홈/원정 스플릿 반영 (v5)
+        if (typeof rt.w === "number" && !isNaN(rt.w) && typeof rt.l === "number" && !isNaN(rt.l) && (rt.w + rt.l) > 0) {
+          team.w = Math.round(rt.w);
+          team.l = Math.round(rt.l);
+          hasSplits = true;
+        }
+        if (typeof rt.hw === "number" && !isNaN(rt.hw) && typeof rt.hl === "number" && !isNaN(rt.hl)) {
+          team.hw = Math.round(rt.hw);
+          team.hl = Math.round(rt.hl);
+        }
+        if (typeof rt.aw === "number" && !isNaN(rt.aw) && typeof rt.al === "number" && !isNaN(rt.al)) {
+          team.aw = Math.round(rt.aw);
+          team.al = Math.round(rt.al);
+        }
+        if (typeof rt.l10w === "number" && !isNaN(rt.l10w)) {
+          team.l10w = Math.round(rt.l10w);
+        }
+        // 득실점: 시즌 평균(ppg/oppg) 우선, 없으면 L10 평균 fallback
+        if (typeof rt.ppg === "number" && !isNaN(rt.ppg)) {
+          team.ppg = Number(rt.ppg.toFixed(1));
+        } else if (typeof rt.avg_scored_l10 === "number" && !isNaN(rt.avg_scored_l10)) {
           team.ppg = Number(rt.avg_scored_l10.toFixed(1));
         }
-        if (typeof rt.avg_allowed_l10 === "number" && !isNaN(rt.avg_allowed_l10)) {
+        if (typeof rt.oppg === "number" && !isNaN(rt.oppg)) {
+          team.oppg = Number(rt.oppg.toFixed(1));
+        } else if (typeof rt.avg_allowed_l10 === "number" && !isNaN(rt.avg_allowed_l10)) {
           team.oppg = Number(rt.avg_allowed_l10.toFixed(1));
         }
         updatedCount++;
@@ -2234,10 +2262,12 @@
       const gamesText = payload.games_count ? ` · ${payload.games_count}경기` : "";
       $("sync-status-text").textContent = `GitHub 동기화 완료 (${dateText}${gamesText})`;
       $("sync-status-text").className = "text-[11px] font-bold text-emerald-700 truncate";
-      $("sync-status-sub").textContent = `${updatedCount}개 팀 Elo·L10 득실 · 홈 +${HOME_ADV.toFixed(1)} · B2B -${B2B_PENALTY.toFixed(1)}`;
+      const scopeLabel = hasSplits ? "전적·L10·홈원정·Elo" : "Elo·L10 득실";
+      $("sync-status-sub").textContent = `${updatedCount}개 팀 ${scopeLabel} · 홈 +${HOME_ADV.toFixed(1)} · B2B -${B2B_PENALTY.toFixed(1)}`;
 
       if (Array.isArray(payload.upcoming_games) && payload.upcoming_games.length > 0) {
-        renderUpcomingGames(payload.upcoming_games, `GitHub 일정 (${dateText})`);
+        hasLiveUpcomingGames = true;
+        renderUpcomingGames(payload.upcoming_games, `실시간 일정 (${dateText})`);
       }
 
       if (persist) {
@@ -2284,7 +2314,7 @@
       { time_kst: "12/26 10:00", home_code: "MIN", away_code: "OKC", home_b2b: false, away_b2b: false, note: "서부 빅매치" },
       { time_kst: "12/26 12:30", home_code: "GSW", away_code: "DEN", home_b2b: false, away_b2b: false, note: "크리스마스" }
     ];
-    let currentUpcomingGames = DEFAULT_UPCOMING_GAMES.slice();
+    if (!hasLiveUpcomingGames) { currentUpcomingGames = DEFAULT_UPCOMING_GAMES.slice(); }
 
     function renderUpcomingGames(games, labelText) {
       const listEl = $("upcoming-games-list");
@@ -2438,7 +2468,9 @@
 
     // 초기 렌더링
     populateSelects();
-    renderUpcomingGames(DEFAULT_UPCOMING_GAMES, "2026.12.26 크리스마스 (기본)");
+    if (!hasLiveUpcomingGames) {
+      renderUpcomingGames(DEFAULT_UPCOMING_GAMES, "2026.12.26 크리스마스 (기본)");
+    }
     renderMatchup();
     updateBackupReminder();
   
