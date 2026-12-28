@@ -324,6 +324,14 @@
           <input id="input-bankroll" type="number" inputmode="numeric" step="10000" min="1000" value="100000"
             class="w-full h-10 px-3 rounded-xl border border-slate-300 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-orange-500">
         </div>
+        <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+          <span class="font-semibold text-slate-600">시장 확률 보정 (과신 방지)</span>
+          <select id="sel-market-blend" class="h-7 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-800">
+            <option value="0.35" selected>표준 (모델 65% + 시장 35%)</option>
+            <option value="0.50">보수적 (모델 50% + 시장 50%)</option>
+            <option value="0.00">원시 모델 (100%)</option>
+          </select>
+        </div>
 
         <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
           <div class="flex items-center justify-between mb-2">
@@ -648,10 +656,16 @@
         </div>
 
         <div class="flex items-center justify-between gap-2 text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-          <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
-            <input id="combo-ev-only" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">
-            EV+ (플러스 기대값) 경기만 조합
-          </label>
+          <div class="flex flex-col gap-1">
+            <label class="flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer select-none">
+              <input id="combo-ev-only" type="checkbox" checked class="w-3.5 h-3.5 accent-orange-600 rounded">
+              EV+ (플러스 기대값) 경기만 조합
+            </label>
+            <label class="flex items-center gap-1.5 font-medium text-purple-700 cursor-pointer select-none">
+              <input id="combo-exclude-anomaly" type="checkbox" checked class="w-3.5 h-3.5 accent-purple-600 rounded">
+              이상치(EV +20%↑) 제외
+            </label>
+          </div>
           <select id="combo-min-prob" class="h-7 px-2 rounded-lg border border-slate-300 bg-white text-[11px] font-semibold text-slate-700">
             <option value="0">확률 제한 없음</option>
             <option value="0.20">합산 20%+</option>
@@ -763,9 +777,11 @@
     function calcKelly(prob, odds) {
       const b = odds - 1;
       if (b <= 0) return 0;
-      const full = (b * prob - (1 - prob)) / b;
+      const rawEv = prob * odds - 1;
+      const cappedProb = rawEv > 0.20 ? Math.min(prob, 1.20 / odds) : prob;
+      const full = (b * cappedProb - (1 - cappedProb)) / b;
       if (full <= 0) return 0;
-      return Math.min(full * KELLY_FRACTION, MAX_BET_PCT);
+      return Math.min(full * KELLY_FRACTION, Math.min(MAX_BET_PCT, 0.05));
     }
 
     function getTeam(code) {
@@ -947,7 +963,7 @@
       const pHomeCover = normCDF((predMargin + spreadLine) / SPREAD_STD);
       const pOver = normCDF((predTotal - totalLine) / TOTAL_STD);
 
-      const markets = [
+      const rawMarkets = [
         { group: "승/패", label: `${formatShortName(home)} 승`, prob: pHome, odds: mlH },
         { group: "승/패", label: `${formatShortName(away)} 승`, prob: pAway, odds: mlA },
         { group: "핸디캡", label: `${formatShortName(home)} ${spreadLine >= 0 ? "+" : ""}${spreadLine}`, prob: pHomeCover, odds: spH },
@@ -955,6 +971,19 @@
         { group: "언더/오버", label: `오버 (${totalLine})`, prob: pOver, odds: overO },
         { group: "언더/오버", label: `언더 (${totalLine})`, prob: 1 - pOver, odds: underO }
       ];
+      // 시장 무마진 내재확률 블렌딩 (과신·표본 부족으로 인한 EV 뻥튀기 완화)
+      const mktBlendEl = $("sel-market-blend");
+      const mktWeight = mktBlendEl ? clamp(Number(mktBlendEl.value) || 0, 0, 0.7) : 0.35;
+      const groupInvSum = {};
+      rawMarkets.forEach((m) => {
+        groupInvSum[m.group] = (groupInvSum[m.group] || 0) + (m.odds > 1 ? 1 / m.odds : 0);
+      });
+      const markets = rawMarkets.map((m) => {
+        const invSum = groupInvSum[m.group] || 1;
+        const mktProb = (m.odds > 1 ? 1 / m.odds : 0) / invSum;
+        const blendedProb = mktWeight > 0 ? clamp((1 - mktWeight) * m.prob + mktWeight * mktProb, 0.01, 0.99) : m.prob;
+        return { ...m, rawProb: m.prob, mktProb, prob: blendedProb };
+      });
 
       window._lastSnapshot = {
         date: new Date().toISOString().slice(0, 10),
@@ -1491,6 +1520,7 @@
       const idx = Number($("save-market-select").value) || 0;
       const m = snap.markets[idx] || snap.markets[0];
       if (m.ev < 0 && !window.confirm(`선택한 픽 [${m.group} · ${m.label}]의 기대수익률이 EV ${(m.ev * 100).toFixed(1)}%로 마이너스(-)입니다.\n그래도 복기 로그에 저장할까요?`)) return;
+      if (m.ev >= 0.20 && !window.confirm(`⚠️ 선택한 픽 [${m.group} · ${m.label}]의 EV가 +${(m.ev * 100).toFixed(1)}%로 이상치 구간(+20%↑)입니다.\n결장자 속보·라인업·배당 오입력 여부를 확인하셨나요? 그래도 저장할까요?`)) return;
       const note = ($("save-note-input").value || "").trim();
       const stakeAmount = m.stake > 0 ? m.stake : 10000;
 
@@ -1663,7 +1693,7 @@
                 <div class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(r.market)} · 배당 ${Number(r.odds).toFixed(2)} · EV ${r.ev >= 0 ? "+" : ""}${(Number(r.ev) * 100).toFixed(1)}%</div>
                 <div class="text-[10px] text-slate-400 tabular-nums mt-0.5">${escapeHtml(r.date)} · 통계 ${(Number(r.statProb) * 100).toFixed(1)}% → 종합 ${(Number(r.adjProb) * 100).toFixed(1)}% (보정 ${r.overlayPts >= 0 ? "+" : ""}${Number(r.overlayPts).toFixed(1)}점)</div>
               </div>
-              <button type="button" data-action="delete-log" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600 px-1.5 py-0.5">삭제</button>
+              <button type="button" data-action="delete-log" data-id="${escapeHtml(r.id)}" class="text-[10px] text-slate-400 hover:text-rose-600 px-1.5 py-0.5 whitespace-nowrap shrink-0">삭제</button>
             </div>
 
             ${r.preNote ? `<div class="text-[11px] bg-slate-50 rounded-lg px-2 py-1 text-slate-600">사전 메모: ${escapeHtml(r.preNote)}</div>` : ""}
@@ -1987,7 +2017,12 @@
       if ($("combo-len-3").checked) lens.push(3);
       if ($("combo-len-4").checked) lens.push(4);
 
-      const eligible = evOnly ? pool.filter((p) => p.ev > 0) : pool.slice();
+      const exclAno = $("combo-exclude-anomaly") ? $("combo-exclude-anomaly").checked : true;
+      const eligible = pool.filter((p) => {
+        if (evOnly && p.ev <= 0) return false;
+        if (exclAno && p.ev >= 0.20) return false;
+        return true;
+      });
       const uniqueMatches = new Set(eligible.map((p) => p.matchKey)).size;
 
       const recEl = $("combo-rec-list");
@@ -2081,7 +2116,8 @@
       renderCombo();
       showToast("조합 후보함을 비웠어요.");
     });
-    ["combo-sort", "combo-ev-only", "combo-min-prob", "combo-len-2", "combo-len-3", "combo-len-4"].forEach((id) => {
+    if ($("sel-market-blend")) $("sel-market-blend").addEventListener("change", renderMatchup);
+    ["combo-sort", "combo-ev-only", "combo-exclude-anomaly", "combo-min-prob", "combo-len-2", "combo-len-3", "combo-len-4"].forEach((id) => {
       $(id).addEventListener("change", renderCombo);
     });
     updateComboBadge();
